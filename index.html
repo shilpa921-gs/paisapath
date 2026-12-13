@@ -1,0 +1,2348 @@
+<!DOCTYPE html>
+<html lang="en" class="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#059669" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>PaisaPath – Full-Stack Personal Finance & Savings Coach</title>
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- SheetJS for Excel/CSV -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <!-- Supabase JS v2 SDK (Backend & Database Client) -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            display: ['Plus Jakarta Sans', 'Inter', 'sans-serif']
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    @keyframes fadeSlideUp {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-panel { animation: fadeSlideUp 0.25s ease-out forwards; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.35); border-radius: 9999px; }
+  </style>
+</head>
+<body class="bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-sans antialiased selection:bg-emerald-500 selection:text-white flex min-h-screen overflow-x-hidden">
+
+  <!-- =====================================================================
+       DEDICATED LOGIN & ONBOARDING GATEWAY MODAL (Email / Mobile + OTP / Password)
+  ====================================================================== -->
+  <div id="authGatewayOverlay" class="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
+    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 max-w-md w-full rounded-3xl shadow-2xl overflow-hidden animate-panel my-auto">
+      <!-- Top Brand Banner -->
+      <div class="bg-gradient-to-br from-emerald-600 via-teal-700 to-slate-900 p-6 text-white relative">
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-3">
+            <div class="w-11 h-11 rounded-2xl bg-white/15 backdrop-blur-md border border-white/25 flex items-center justify-center font-display font-extrabold text-2xl">
+              ₹
+            </div>
+            <div>
+              <h2 class="font-display font-extrabold text-xl tracking-tight">PaisaPath</h2>
+              <p class="text-xs text-emerald-100">Your money. Your control. • Salaried Finance Coach</p>
+            </div>
+          </div>
+          <span id="loginGatewayCloudBadge" class="text-[10px] font-bold px-2.5 py-1 rounded-full bg-white/15 border border-white/20">
+            Supabase Ready
+          </span>
+        </div>
+        <p class="text-xs text-emerald-50/90 mt-3 leading-relaxed">
+          Sign in with your <strong>Email ID</strong> or <strong>Mobile Number (+91)</strong> using <strong>OTP</strong> or <strong>Password</strong> to sync your salary, expenses & goals across web and phone.
+        </p>
+      </div>
+
+      <div class="p-5 sm:p-6 space-y-4">
+        <!-- Auth Channel Selector: Email vs Mobile Number -->
+        <div class="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">
+          <button type="button" id="loginChannelEmailBtn" onclick="setLoginChannel('email')" class="py-2 rounded-xl bg-white dark:bg-slate-900 text-emerald-700 dark:text-emerald-400 shadow-sm flex items-center justify-center gap-1.5 transition">
+            <i data-lucide="mail" class="w-3.5 h-3.5"></i>
+            <span>Email ID</span>
+          </button>
+          <button type="button" id="loginChannelPhoneBtn" onclick="setLoginChannel('phone')" class="py-2 rounded-xl text-slate-600 dark:text-slate-400 flex items-center justify-center gap-1.5 transition">
+            <i data-lucide="smartphone" class="w-3.5 h-3.5"></i>
+            <span>Mobile Number</span>
+          </button>
+        </div>
+
+        <!-- Auth Verification Method: OTP vs Password -->
+        <div class="flex items-center justify-between text-xs">
+          <span class="font-semibold text-slate-500 dark:text-slate-400">Verification Method:</span>
+          <div class="inline-flex rounded-xl bg-slate-100 dark:bg-slate-800 p-0.5 font-bold text-[11px]">
+            <button type="button" id="loginMethodOtpBtn" onclick="setLoginMethod('otp')" class="px-3 py-1 rounded-lg bg-emerald-600 text-white transition">OTP Code</button>
+            <button type="button" id="loginMethodPassBtn" onclick="setLoginMethod('password')" class="px-3 py-1 rounded-lg text-slate-600 dark:text-slate-400 transition">Password</button>
+          </div>
+        </div>
+
+        <!-- Status Alert Box inside Login Modal -->
+        <div id="loginFeedbackBox" class="hidden p-3 rounded-xl text-xs font-medium leading-relaxed"></div>
+
+        <!-- EMAIL FORM -->
+        <form id="gatewayEmailForm" onsubmit="handleGatewaySubmit(event)" class="space-y-3">
+          <div>
+            <label for="gwEmailInput" class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Valid Email Address</label>
+            <input id="gwEmailInput" type="email" placeholder="rahul.sharma@gmail.com" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+          </div>
+
+          <!-- Email Password Field -->
+          <div id="gwEmailPassGroup" class="hidden">
+            <div class="flex items-center justify-between mb-1">
+              <label for="gwEmailPassInput" class="text-xs font-bold text-slate-700 dark:text-slate-300">Password</label>
+              <button type="button" onclick="toggleGatewaySignUpMode()" id="gwSignupToggleBtn" class="text-[11px] font-bold text-emerald-600 hover:underline">New user? Create account</button>
+            </div>
+            <input id="gwEmailPassInput" type="password" placeholder="Enter password (min 6 chars)" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+          </div>
+
+          <!-- OTP Input Field -->
+          <div id="gwOtpVerifyGroup" class="hidden space-y-1.5">
+            <div class="flex items-center justify-between">
+              <label for="gwOtpCodeInput" class="text-xs font-bold text-emerald-700 dark:text-emerald-400">Enter 6-Digit OTP</label>
+              <span class="text-[10px] font-semibold text-slate-400">Demo fallback OTP: 123456</span>
+            </div>
+            <input id="gwOtpCodeInput" type="text" inputmode="numeric" maxlength="6" placeholder="• • • • • •" class="w-full px-3.5 py-2.5 rounded-xl border-2 border-emerald-500 bg-emerald-50/40 dark:bg-emerald-950/30 text-center font-display font-extrabold tracking-[0.4em] text-base focus:outline-none" />
+          </div>
+
+          <button type="submit" id="gwPrimarySubmitBtn" class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white font-display font-bold text-sm shadow-md shadow-emerald-600/20 transition flex items-center justify-center gap-2">
+            <i data-lucide="send" class="w-4 h-4"></i>
+            <span id="gwPrimaryBtnLabel">Send 6-Digit Email OTP</span>
+          </button>
+        </form>
+
+        <!-- MOBILE PHONE FORM -->
+        <form id="gatewayPhoneForm" onsubmit="handleGatewaySubmit(event)" class="hidden space-y-3">
+          <div>
+            <label for="gwPhoneInput" class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Indian Mobile Number</label>
+            <div class="flex items-center rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 overflow-hidden focus-within:ring-2 focus-within:ring-emerald-500">
+              <span class="px-3 py-2.5 bg-slate-200/70 dark:bg-slate-700/70 text-xs font-extrabold text-slate-700 dark:text-slate-200 border-r border-slate-200 dark:border-slate-700">+91</span>
+              <input id="gwPhoneInput" type="tel" inputmode="numeric" maxlength="10" placeholder="98765 43210" class="w-full px-3.5 py-2.5 bg-transparent text-sm font-bold focus:outline-none" />
+            </div>
+          </div>
+
+          <!-- Phone Password Field -->
+          <div id="gwPhonePassGroup" class="hidden">
+            <label for="gwPhonePassInput" class="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Account Password</label>
+            <input id="gwPhonePassInput" type="password" placeholder="Enter password (min 6 chars)" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+          </div>
+
+          <!-- Phone OTP Input Field -->
+          <div id="gwPhoneOtpVerifyGroup" class="hidden space-y-1.5">
+            <div class="flex items-center justify-between">
+              <label for="gwPhoneOtpInput" class="text-xs font-bold text-emerald-700 dark:text-emerald-400">Enter 6-Digit SMS OTP</label>
+              <span class="text-[10px] font-semibold text-slate-400">Demo fallback OTP: 123456</span>
+            </div>
+            <input id="gwPhoneOtpInput" type="text" inputmode="numeric" maxlength="6" placeholder="• • • • • •" class="w-full px-3.5 py-2.5 rounded-xl border-2 border-emerald-500 bg-emerald-50/40 dark:bg-emerald-950/30 text-center font-display font-extrabold tracking-[0.4em] text-base focus:outline-none" />
+          </div>
+
+          <button type="submit" id="gwPhoneSubmitBtn" class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white font-display font-bold text-sm shadow-md shadow-emerald-600/20 transition flex items-center justify-center gap-2">
+            <i data-lucide="smartphone" class="w-4 h-4"></i>
+            <span id="gwPhoneBtnLabel">Send 6-Digit SMS OTP</span>
+          </button>
+        </form>
+
+        <!-- Collapsible Quick Supabase Backend Setup inside Login -->
+        <details class="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 px-3.5 py-2.5 text-xs">
+          <summary class="font-bold text-slate-700 dark:text-slate-300 cursor-pointer flex items-center justify-between">
+            <span class="flex items-center gap-1.5"><i data-lucide="database" class="w-3.5 h-3.5 text-emerald-600"></i> Configure Supabase Backend Keys</span>
+            <span class="text-[10px] text-slate-400">Optional</span>
+          </summary>
+          <div class="pt-2.5 space-y-2">
+            <input id="gwSbUrl" type="url" placeholder="Supabase Project URL (https://...supabase.co)" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs" />
+            <input id="gwSbKey" type="password" placeholder="Supabase Anon Public Key" class="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs" />
+            <button type="button" onclick="saveSupabaseFromLogin()" class="w-full py-2 rounded-xl bg-slate-900 dark:bg-slate-700 text-white text-xs font-bold">Save Supabase Keys</button>
+          </div>
+        </details>
+
+        <!-- Instant Local / Demo Mode Entry -->
+        <div class="pt-2 border-t border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-2">
+          <span class="text-[11px] text-slate-500 dark:text-slate-400">Want to explore first without signing in?</span>
+          <button type="button" onclick="continueAsDemoGuest()" class="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 text-xs font-bold transition shrink-0">
+            Continue as Guest →
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =====================================================================
+       DESKTOP SIDEBAR NAVIGATION
+  ====================================================================== -->
+  <aside class="hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-0 bg-white dark:bg-slate-900 border-r border-slate-200/80 dark:border-slate-800 px-5 py-6 justify-between z-30">
+    <div class="space-y-6">
+      <div class="flex items-center gap-3 px-1">
+        <div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-700 text-white flex items-center justify-center font-display font-extrabold text-xl shadow-md shadow-emerald-600/20">
+          ₹
+        </div>
+        <div>
+          <span class="font-display font-extrabold text-lg tracking-tight text-slate-900 dark:text-white block leading-none">PaisaPath</span>
+          <span class="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">Cloud Full-Stack Edition</span>
+        </div>
+      </div>
+
+      <nav class="space-y-1.5" aria-label="Main Navigation">
+        <button onclick="switchTab('overview')" data-nav="overview" class="nav-btn-side w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-bold bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 transition">
+          <i data-lucide="layout-dashboard" class="w-4 h-4"></i>
+          <span>Overview</span>
+        </button>
+
+        <button onclick="switchTab('upload')" data-nav="upload" class="nav-btn-side w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-semibold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/70 transition">
+          <span class="flex items-center gap-3">
+            <i data-lucide="file-up" class="w-4 h-4"></i>
+            <span>Upload Statement</span>
+          </span>
+          <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300">Auto</span>
+        </button>
+
+        <button onclick="switchTab('transactions')" data-nav="transactions" class="nav-btn-side w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-semibold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/70 transition">
+          <span class="flex items-center gap-3">
+            <i data-lucide="arrow-left-right" class="w-4 h-4"></i>
+            <span>Transactions</span>
+          </span>
+          <span id="sideTxBadge" class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">4</span>
+        </button>
+
+        <button onclick="switchTab('coach')" data-nav="coach" class="nav-btn-side w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/70 transition">
+          <i data-lucide="sparkles" class="w-4 h-4"></i>
+          <span>Savings Coach</span>
+        </button>
+
+        <button onclick="switchTab('cloud')" data-nav="cloud" class="nav-btn-side w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-semibold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/70 transition">
+          <span class="flex items-center gap-3">
+            <i data-lucide="database" class="w-4 h-4 text-emerald-500"></i>
+            <span>Supabase Cloud</span>
+          </span>
+          <span id="cloudSidePill" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300">Local</span>
+        </button>
+      </nav>
+
+      <!-- Stability Score -->
+      <div class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700/70 space-y-2.5">
+        <div class="flex items-center justify-between text-xs">
+          <span class="font-bold text-slate-700 dark:text-slate-200">Stability Score</span>
+          <span id="sideHealthScore" class="font-display font-extrabold text-emerald-600 dark:text-emerald-400">84/100</span>
+        </div>
+        <div class="w-full h-2 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
+          <div id="sideHealthBar" class="h-full bg-emerald-500 rounded-full transition-all duration-500" style="width: 84%"></div>
+        </div>
+        <p class="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+          Real-time financial health index synced across web & mobile.
+        </p>
+      </div>
+    </div>
+
+    <div class="space-y-2 pt-4 border-t border-slate-200/80 dark:border-slate-800">
+      <button onclick="openAuthGateway()" class="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 transition">
+        <span class="flex items-center gap-2"><i data-lucide="user-check" class="w-4 h-4"></i><span id="sideAccountLabel">Login / Switch Account</span></span>
+      </button>
+
+      <button onclick="openHelpModal()" class="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-50/70 dark:bg-emerald-500/10 hover:bg-emerald-100/70 transition">
+        <span class="flex items-center gap-2"><i data-lucide="help-circle" class="w-4 h-4"></i><span>Help & UX Guide</span></span>
+        <kbd class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700">?</kbd>
+      </button>
+
+      <button onclick="toggleTheme()" class="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition">
+        <span class="flex items-center gap-2">
+          <i data-lucide="moon" class="w-4 h-4 dark:hidden"></i>
+          <i data-lucide="sun" class="w-4 h-4 hidden dark:inline text-amber-400"></i>
+          <span id="themeLabelDesktop">Dark Mode</span>
+        </span>
+        <span class="text-[10px] px-2 py-0.5 rounded bg-slate-200/70 dark:bg-slate-800">Switch</span>
+      </button>
+
+      <button onclick="openResetModal()" class="w-full flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition">
+        <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
+        <span>Reset Demo Data</span>
+      </button>
+    </div>
+  </aside>
+
+  <!-- =====================================================================
+       MAIN CONTENT SHELL
+  ====================================================================== -->
+  <div class="flex-1 lg:pl-64 flex flex-col min-h-screen pb-24 lg:pb-10">
+
+    <!-- Top Header -->
+    <header class="sticky top-0 z-20 bg-white/85 dark:bg-slate-900/85 backdrop-blur-xl border-b border-slate-200/80 dark:border-slate-800 px-4 sm:px-6 lg:px-8 py-3.5">
+      <div class="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5 lg:hidden">
+          <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-700 text-white flex items-center justify-center font-display font-extrabold text-lg shadow-sm">₹</div>
+          <div>
+            <h1 class="text-base font-display font-extrabold tracking-tight text-slate-900 dark:text-white leading-tight">PaisaPath</h1>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400">Full-Stack Finance Coach</p>
+          </div>
+        </div>
+
+        <div class="hidden lg:block">
+          <div class="flex items-center gap-2.5">
+            <h1 class="text-lg font-display font-extrabold text-slate-900 dark:text-white">Your Financial Dashboard</h1>
+            <span id="syncStatusBadge" class="inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-500/20">
+              <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+              <span id="syncStatusText">Guest Mode • Click Login for Cloud Sync</span>
+            </span>
+          </div>
+          <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Know where your money goes. Control where it goes next. Save for what matters.</p>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <button onclick="openAuthGateway()" id="headerAuthBtn" class="px-3 py-2 rounded-xl bg-slate-900 dark:bg-slate-800 hover:bg-slate-800 dark:hover:bg-slate-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm transition">
+            <i data-lucide="user" class="w-3.5 h-3.5 text-emerald-400"></i>
+            <span id="headerAuthLabel">Login / OTP</span>
+          </button>
+
+          <button onclick="switchTab('upload')" class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm shadow-emerald-600/20 transition">
+            <i data-lucide="upload-cloud" class="w-3.5 h-3.5"></i>
+            <span class="hidden sm:inline">Upload File</span>
+          </button>
+
+          <button onclick="downloadStandaloneHTML()" class="px-2.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-bold flex items-center gap-1 transition" title="Download index.html for GitHub/Vercel">
+            <i data-lucide="download" class="w-3.5 h-3.5"></i>
+            <span class="hidden md:inline">index.html</span>
+          </button>
+
+          <button onclick="openHelpModal()" aria-label="Help" class="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-emerald-700 dark:text-emerald-400 border border-slate-200/70 dark:border-slate-700 transition">
+            <i data-lucide="help-circle" class="w-4 h-4"></i>
+          </button>
+
+          <button onclick="toggleTheme()" aria-label="Theme" class="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 lg:hidden">
+            <i data-lucide="moon" class="w-4 h-4 dark:hidden"></i>
+            <i data-lucide="sun" class="w-4 h-4 hidden dark:inline text-amber-400"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- Editable Salary & Budget Bar -->
+      <div class="max-w-6xl mx-auto grid grid-cols-2 sm:grid-cols-4 gap-2.5 mt-3.5">
+        <div class="bg-slate-100/90 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80 rounded-2xl px-3 py-2 focus-within:border-emerald-500 transition">
+          <label for="baseSalaryInput" class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Monthly Take-Home Salary (₹)</label>
+          <div class="flex items-center mt-0.5">
+            <span class="text-emerald-600 dark:text-emerald-400 font-bold text-sm mr-1">₹</span>
+            <input id="baseSalaryInput" type="number" inputmode="numeric" min="0" step="500" value="50000" oninput="handleTopInputs()" class="w-full bg-transparent font-display font-extrabold text-sm sm:text-base text-slate-900 dark:text-white focus:outline-none" />
+          </div>
+        </div>
+
+        <div class="bg-slate-100/90 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80 rounded-2xl px-3 py-2 focus-within:border-emerald-500 transition">
+          <label for="monthlyBudgetInput" class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Monthly Spending Budget (₹)</label>
+          <div class="flex items-center mt-0.5">
+            <span class="text-emerald-600 dark:text-emerald-400 font-bold text-sm mr-1">₹</span>
+            <input id="monthlyBudgetInput" type="number" inputmode="numeric" min="0" step="500" value="30000" oninput="handleTopInputs()" class="w-full bg-transparent font-display font-extrabold text-sm sm:text-base text-slate-900 dark:text-white focus:outline-none" />
+          </div>
+        </div>
+
+        <div class="bg-emerald-50/80 dark:bg-emerald-950/40 border border-emerald-200/70 dark:border-emerald-800/50 rounded-2xl px-3 py-2 flex flex-col justify-center">
+          <span class="text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">Total Monthly Income</span>
+          <span id="headerTotalIncome" class="font-display font-extrabold text-sm sm:text-base text-emerald-800 dark:text-emerald-300 mt-0.5">₹50,000</span>
+        </div>
+
+        <div class="bg-slate-900 dark:bg-slate-800 text-white rounded-2xl px-3 py-2 flex flex-col justify-center">
+          <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Financial Health</span>
+          <div class="flex items-center justify-between mt-0.5">
+            <span id="headerHealthScore" class="font-display font-extrabold text-sm sm:text-base text-emerald-400">84 / 100</span>
+            <span id="headerHealthTag" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300">Healthy</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Error Prevention Warning -->
+      <div id="budgetExceedsSalaryBanner" class="hidden max-w-6xl mx-auto mt-2.5 px-3.5 py-2 rounded-xl bg-amber-50 dark:bg-amber-500/15 border border-amber-300/80 dark:border-amber-500/30 text-amber-900 dark:text-amber-200 text-xs font-medium flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <i data-lucide="alert-triangle" class="w-4 h-4 text-amber-600 shrink-0"></i>
+          <span id="budgetWarningMsg">Your monthly spending budget exceeds your total monthly income.</span>
+        </div>
+        <button type="button" onclick="autoCapBudgetTo80Pct()" class="shrink-0 px-2.5 py-1 rounded-lg bg-amber-600 text-white text-[11px] font-bold hover:bg-amber-700 transition">
+          Set to 80% Income
+        </button>
+      </div>
+    </header>
+
+    <!-- Non-blocking Undo Toast -->
+    <div id="toastContainer" class="hidden max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-3 sticky top-[138px] z-30">
+      <div class="px-4 py-3 rounded-2xl bg-slate-900 dark:bg-emerald-950 border border-slate-800 dark:border-emerald-700 text-white text-xs sm:text-sm font-medium flex items-center justify-between gap-3 shadow-xl">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <i data-lucide="info" class="w-4 h-4 text-emerald-400 shrink-0"></i>
+          <span id="toastText" class="truncate">Action completed</span>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <button id="toastUndoBtn" onclick="executeUndo()" class="hidden px-3 py-1 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs transition flex items-center gap-1">
+            <i data-lucide="undo-2" class="w-3.5 h-3.5"></i>
+            <span>Undo (<span id="toastCountdown">8</span>s)</span>
+          </button>
+          <button onclick="hideToast()" class="text-slate-400 hover:text-white p-1"><i data-lucide="x" class="w-4 h-4"></i></button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MAIN CONTENT -->
+    <main class="max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-5 flex-1">
+
+      <!-- ===================================================================
+           TAB 1: OVERVIEW
+      ==================================================================== -->
+      <section id="tab-overview" class="tab-section space-y-5 animate-panel">
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+          <div class="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-1.5">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold text-slate-500 dark:text-slate-400">Balance Remaining</span>
+              <span class="w-7 h-7 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 text-emerald-600 flex items-center justify-center"><i data-lucide="wallet" class="w-3.5 h-3.5"></i></span>
+            </div>
+            <div id="kpiBalance" class="text-xl sm:text-2xl font-display font-extrabold text-emerald-600 dark:text-emerald-400">₹35,200</div>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400">Available for savings & goals</p>
+          </div>
+
+          <div class="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-1.5">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold text-slate-500 dark:text-slate-400">Total Expenses</span>
+              <span class="w-7 h-7 rounded-xl bg-rose-50 dark:bg-rose-500/15 text-rose-600 flex items-center justify-center"><i data-lucide="trending-down" class="w-3.5 h-3.5"></i></span>
+            </div>
+            <div id="kpiExpenses" class="text-xl sm:text-2xl font-display font-extrabold text-slate-900 dark:text-white">₹14,800</div>
+            <p id="kpiExpensesSub" class="text-[11px] text-slate-500 dark:text-slate-400">4 recorded expenses</p>
+          </div>
+
+          <div class="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-1.5">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold text-slate-500 dark:text-slate-400">Total Income</span>
+              <span class="w-7 h-7 rounded-xl bg-sky-50 dark:bg-sky-500/15 text-sky-600 flex items-center justify-center"><i data-lucide="trending-up" class="w-3.5 h-3.5"></i></span>
+            </div>
+            <div id="kpiIncome" class="text-xl sm:text-2xl font-display font-extrabold text-slate-900 dark:text-white">₹50,000</div>
+            <p id="kpiIncomeSub" class="text-[11px] text-slate-500 dark:text-slate-400">Monthly take-home salary</p>
+          </div>
+
+          <div class="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-1.5">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold text-slate-500 dark:text-slate-400">Savings Rate</span>
+              <span class="w-7 h-7 rounded-xl bg-amber-50 dark:bg-amber-500/15 text-amber-600 flex items-center justify-center"><i data-lucide="piggy-bank" class="w-3.5 h-3.5"></i></span>
+            </div>
+            <div id="kpiSavingsRate" class="text-xl sm:text-2xl font-display font-extrabold text-slate-900 dark:text-white">70.4%</div>
+            <p id="kpiSavingsTargetSub" class="text-[11px] text-slate-500 dark:text-slate-400">Target: 30% (₹15,000)</p>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <div class="lg:col-span-7 bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm flex flex-col justify-between space-y-4">
+            <div class="flex items-center justify-between">
+              <div>
+                <div class="flex items-center gap-2">
+                  <h2 class="text-base font-display font-bold text-slate-900 dark:text-white">Monthly spending</h2>
+                  <span id="budgetStatusPill" class="text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">Healthy</span>
+                </div>
+                <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Budget utilization & safe daily spend cushion</p>
+              </div>
+              <span id="budgetUtilPct" class="text-2xl font-display font-extrabold text-emerald-600 dark:text-emerald-400">49%</span>
+            </div>
+
+            <div>
+              <div class="w-full h-3.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden p-0.5 border border-slate-200/60 dark:border-slate-700">
+                <div id="budgetBarFill" class="h-full rounded-full bg-emerald-500 transition-all duration-500" style="width: 49%"></div>
+              </div>
+              <div class="flex items-center justify-between mt-2 text-xs font-medium text-slate-600 dark:text-slate-400">
+                <span>Spent: <strong id="budgetSpentText" class="text-slate-900 dark:text-white">₹14,800</strong></span>
+                <span>Budget: <strong id="budgetLimitText" class="text-slate-900 dark:text-white">₹30,000</strong></span>
+              </div>
+            </div>
+
+            <div id="safeDailyBanner" class="px-3.5 py-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200/70 dark:border-emerald-500/20 text-xs font-medium text-emerald-800 dark:text-emerald-300 flex items-center justify-between">
+              <span>Safe daily spend (next 15 days): <strong id="safeDailyAmt">₹1,013/day</strong></span>
+              <span class="text-[11px] font-bold uppercase tracking-wider">Healthy</span>
+            </div>
+          </div>
+
+          <div class="lg:col-span-5 bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-3.5">
+            <div class="flex items-center justify-between">
+              <h2 class="text-base font-display font-bold text-slate-900 dark:text-white">50 / 30 / 20 Allocation</h2>
+              <span class="text-[11px] font-semibold text-slate-400">Actual vs Ideal</span>
+            </div>
+
+            <div class="space-y-3 text-xs">
+              <div>
+                <div class="flex justify-between font-semibold mb-1">
+                  <span class="text-blue-600 dark:text-blue-400">Needs (Essential ≤ 50%)</span>
+                  <span id="allocNeedsLabel" class="text-slate-700 dark:text-slate-300">₹12,500 (25%)</span>
+                </div>
+                <div class="w-full h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                  <div id="allocNeedsBar" class="h-full bg-blue-500 rounded-full transition-all duration-500" style="width: 25%"></div>
+                </div>
+              </div>
+
+              <div>
+                <div class="flex justify-between font-semibold mb-1">
+                  <span class="text-amber-600 dark:text-amber-400">Wants (Discretionary ≤ 30%)</span>
+                  <span id="allocWantsLabel" class="text-slate-700 dark:text-slate-300">₹2,300 (5%)</span>
+                </div>
+                <div class="w-full h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                  <div id="allocWantsBar" class="h-full bg-amber-500 rounded-full transition-all duration-500" style="width: 5%"></div>
+                </div>
+              </div>
+
+              <div>
+                <div class="flex justify-between font-semibold mb-1">
+                  <span class="text-emerald-600 dark:text-emerald-400">Savings & Stability (≥ 20%)</span>
+                  <span id="allocSavingsLabel" class="text-slate-700 dark:text-slate-300">₹35,200 (70%)</span>
+                </div>
+                <div class="w-full h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                  <div id="allocSavingsBar" class="h-full bg-emerald-500 rounded-full transition-all duration-500" style="width: 70%"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <div class="lg:col-span-7 bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-4">
+            <div class="flex items-center justify-between">
+              <div>
+                <h2 class="text-base font-display font-bold text-slate-900 dark:text-white">Where is your money going?</h2>
+                <p class="text-xs text-slate-500 dark:text-slate-400">Sorted by highest category spend</p>
+              </div>
+              <button onclick="switchTab('transactions')" class="text-xs font-bold text-emerald-600 dark:text-emerald-400 hover:underline">+ Add Entry</button>
+            </div>
+            <div id="categoryBreakdownList" class="space-y-3.5"></div>
+          </div>
+
+          <div class="lg:col-span-5 space-y-5">
+            <div id="moneyInsightCard" class="p-5 rounded-2xl bg-emerald-50/90 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800/70 space-y-2">
+              <div class="flex items-center gap-2 text-emerald-700 dark:text-emerald-300 font-display font-bold text-sm">
+                <i data-lucide="badge-check" class="w-4 h-4"></i>
+                <span id="moneyInsightTitle">Your money insight</span>
+              </div>
+              <p id="moneyInsightBody" class="text-xs sm:text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
+                Great progress! You have reached your monthly savings target based on recorded expenses.
+              </p>
+            </div>
+
+            <div class="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-3">
+              <div class="flex items-center gap-2">
+                <i data-lucide="message-square-sparkles" class="w-4 h-4 text-emerald-600"></i>
+                <h3 class="text-sm font-display font-bold text-slate-900 dark:text-white">Ask PaisaPath Coach</h3>
+              </div>
+              <div class="flex flex-wrap gap-1.5">
+                <button type="button" onclick="askCoachPreset('emergency')" class="text-[11px] font-semibold px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-emerald-50 text-slate-700 dark:text-slate-300 transition">Emergency fund status?</button>
+                <button type="button" onclick="askCoachPreset('cut')" class="text-[11px] font-semibold px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-emerald-50 text-slate-700 dark:text-slate-300 transition">Where can I cut costs?</button>
+                <button type="button" onclick="askCoachPreset('payyourself')" class="text-[11px] font-semibold px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-emerald-50 text-slate-700 dark:text-slate-300 transition">Pay Yourself First plan</button>
+              </div>
+              <div id="coachAnswerBox" class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                Tap a prompt above for tailored advice based on your current salary, expenses, and savings target.
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===================================================================
+           TAB 2: SMART INCOME & EXPENSE FILE UPLOADER
+      ==================================================================== -->
+      <section id="tab-upload" class="tab-section hidden space-y-5 animate-panel">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <div class="lg:col-span-6 bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-4">
+            <div>
+              <h2 class="text-base font-display font-bold text-slate-900 dark:text-white">Upload Income or Expense File</h2>
+              <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                Import bank statements, salary slips, or UPI logs (CSV, Excel .xlsx/.xls, JSON, or TXT). Entries auto-sync to Supabase when signed in.
+              </p>
+            </div>
+
+            <label id="fileDropzone" for="statementFileInput" class="block border-2 border-dashed border-emerald-400/70 dark:border-emerald-600/60 bg-emerald-50/50 dark:bg-emerald-950/20 hover:bg-emerald-50 rounded-2xl p-6 text-center cursor-pointer transition">
+              <div class="w-11 h-11 rounded-2xl bg-emerald-600 text-white mx-auto flex items-center justify-center mb-3 shadow-sm">
+                <i data-lucide="file-spreadsheet" class="w-5 h-5"></i>
+              </div>
+              <p class="text-sm font-display font-bold text-slate-900 dark:text-white">Tap to browse or drag & drop file</p>
+              <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Supports .CSV, .XLSX, .XLS, .JSON, .TXT</p>
+              <input id="statementFileInput" type="file" accept=".csv,.xlsx,.xls,.json,.txt,.tsv" class="hidden" onchange="handleFileSelect(event)" />
+            </label>
+
+            <div class="space-y-2">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <label for="pasteRawInput" class="text-xs font-bold text-slate-700 dark:text-slate-300">Or paste SMS / UPI / Statement lines:</label>
+                <div class="flex items-center gap-3">
+                  <button type="button" onclick="downloadValidCSVTemplate()" class="text-xs font-semibold text-slate-500 hover:text-emerald-600 underline">CSV Template</button>
+                  <button type="button" onclick="loadSampleStatement()" class="text-xs font-bold text-emerald-600 dark:text-emerald-400 hover:underline flex items-center gap-1">
+                    <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+                    <span>Load Sample Statement</span>
+                  </button>
+                </div>
+              </div>
+              <textarea id="pasteRawInput" rows="4" placeholder="Example:&#10;Freelance Design Credit, +8500&#10;Swiggy Dinner Order, 480&#10;Blinkit Groceries, 1250" class="w-full p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 text-xs text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500"></textarea>
+              <button type="button" onclick="parsePastedLines()" class="w-full py-2.5 rounded-xl bg-slate-900 dark:bg-slate-800 hover:bg-slate-800 text-white text-xs font-bold transition">
+                Extract & Auto-Categorize Text
+              </button>
+            </div>
+
+            <div id="parseProgressStepper" class="hidden p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700 space-y-2">
+              <div class="flex items-center justify-between text-[11px] font-bold">
+                <span id="step1Label" class="text-emerald-600">1. Reading file ✓</span>
+                <span id="step2Label" class="text-slate-400">2. Mapping Indian merchants</span>
+                <span id="step3Label" class="text-slate-400">3. Ready to review</span>
+              </div>
+              <div class="w-full h-1.5 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
+                <div id="parseProgressFill" class="h-full bg-emerald-500 rounded-full transition-all duration-300" style="width: 33%"></div>
+              </div>
+            </div>
+
+            <div id="uploadDiagnosticBox" class="hidden p-4 rounded-2xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800/80 space-y-2.5">
+              <div class="flex items-start gap-2.5">
+                <i data-lucide="alert-circle" class="w-5 h-5 text-rose-600 shrink-0 mt-0.5"></i>
+                <div class="space-y-1 flex-1">
+                  <h4 id="diagTitle" class="text-xs font-extrabold text-rose-800 dark:text-rose-200">Some rows could not be imported</h4>
+                  <p id="diagMessage" class="text-[11px] text-rose-700 dark:text-rose-300 leading-relaxed"></p>
+                  <ul id="diagSkippedList" class="text-[11px] text-rose-600 list-disc pl-4 space-y-0.5 max-h-24 overflow-y-auto"></ul>
+                </div>
+              </div>
+              <div class="flex flex-wrap items-center gap-2 pt-1">
+                <button type="button" onclick="downloadValidCSVTemplate()" class="px-3 py-1.5 rounded-xl bg-rose-600 text-white text-[11px] font-bold flex items-center gap-1.5">
+                  <i data-lucide="file-down" class="w-3.5 h-3.5"></i>
+                  <span>Download Valid CSV Template</span>
+                </button>
+                <button type="button" onclick="document.getElementById('uploadDiagnosticBox').classList.add('hidden')" class="px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-900 text-slate-600 text-[11px] font-semibold border border-rose-200">Dismiss</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="lg:col-span-6 bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm flex flex-col justify-between space-y-4">
+            <div class="space-y-3">
+              <div class="flex items-center justify-between gap-2">
+                <div>
+                  <h3 class="text-base font-display font-bold text-slate-900 dark:text-white">Extracted Entries Preview</h3>
+                  <p id="stagedFileLabel" class="text-xs text-slate-500 dark:text-slate-400">Upload a file or click "Load Sample Statement" to preview</p>
+                </div>
+                <button id="clearStagedBtn" onclick="clearStaged(true)" class="hidden px-2.5 py-1 rounded-xl bg-rose-50 text-xs font-bold text-rose-600">Discard Preview</button>
+              </div>
+
+              <div id="duplicateAlertBanner" class="hidden p-3 rounded-xl bg-amber-50 dark:bg-amber-500/15 border border-amber-300/80 flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2 text-xs text-amber-900 dark:text-amber-200 font-medium">
+                  <i data-lucide="copy-check" class="w-4 h-4 text-amber-600 shrink-0"></i>
+                  <span id="duplicateCountText">1 possible duplicate detected</span>
+                </div>
+                <button type="button" onclick="skipAllDuplicates()" class="px-2.5 py-1 rounded-lg bg-amber-600 text-white text-[11px] font-bold">Skip Duplicates</button>
+              </div>
+
+              <div id="stagedSummaryBar" class="hidden grid grid-cols-2 gap-2.5">
+                <div class="px-3 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200/60">
+                  <span class="text-[10px] font-bold uppercase text-emerald-700 block">Detected Income (+)</span>
+                  <span id="stagedIncomeTotal" class="font-display font-extrabold text-sm text-emerald-700">+₹0</span>
+                </div>
+                <div class="px-3 py-2 rounded-xl bg-rose-50 dark:bg-rose-500/10 border border-rose-200/60">
+                  <span class="text-[10px] font-bold uppercase text-rose-700 block">Detected Expenses (-)</span>
+                  <span id="stagedExpenseTotal" class="font-display font-extrabold text-sm text-rose-700">₹0</span>
+                </div>
+              </div>
+
+              <div id="stagedRowsList" class="divide-y divide-slate-100 dark:divide-slate-800 max-h-80 overflow-y-auto pr-1">
+                <div class="py-12 text-center text-xs text-slate-400">No file staged yet. Extracted income and expense entries will appear here.</div>
+              </div>
+            </div>
+
+            <button id="confirmImportBtn" type="button" disabled onclick="incorporateStagedEntries()" class="w-full py-3 rounded-xl bg-emerald-600 disabled:bg-slate-200 dark:disabled:bg-slate-800 disabled:text-slate-400 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold shadow-sm transition flex items-center justify-center gap-2">
+              <i data-lucide="check-circle-2" class="w-4 h-4"></i>
+              <span>Incorporate Selected Entries into Dashboard</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===================================================================
+           TAB 3: INCOME & EXPENSE TRANSACTIONS LEDGER
+      ==================================================================== -->
+      <section id="tab-transactions" class="tab-section hidden space-y-5 animate-panel">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <div class="lg:col-span-5 bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm h-fit space-y-4">
+            <div class="flex items-center justify-between">
+              <h2 class="text-base font-display font-bold text-slate-900 dark:text-white">Record Transaction</h2>
+              <div class="grid grid-cols-2 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl text-xs font-bold">
+                <button type="button" id="flowBtnExpense" onclick="setFlowKind('expense')" class="px-3 py-1 rounded-lg bg-rose-600 text-white shadow-sm transition">Expense</button>
+                <button type="button" id="flowBtnIncome" onclick="setFlowKind('income')" class="px-3 py-1 rounded-lg text-slate-600 dark:text-slate-400 transition">Income</button>
+              </div>
+            </div>
+
+            <div class="space-y-1.5">
+              <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">1-Tap Quick-Fill Presets</span>
+              <div class="flex flex-wrap gap-1.5">
+                <button type="button" onclick="applyQuickPreset('Swiggy Order', 350, 'Eat Outside', 'expense')" class="text-[11px] font-semibold px-2.5 py-1 rounded-xl bg-amber-50/90 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-200/70">Swiggy ₹350</button>
+                <button type="button" onclick="applyQuickPreset('Uber Commute', 220, 'Transport & Fuel', 'expense')" class="text-[11px] font-semibold px-2.5 py-1 rounded-xl bg-sky-50/90 dark:bg-sky-500/15 text-sky-800 dark:text-sky-300 border border-sky-200/70">Uber ₹220</button>
+                <button type="button" onclick="applyQuickPreset('Blinkit Groceries', 1200, 'Groceries', 'expense')" class="text-[11px] font-semibold px-2.5 py-1 rounded-xl bg-emerald-50/90 dark:bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border border-emerald-200/70">Groceries ₹1,200</button>
+                <button type="button" onclick="applyQuickPreset('Monthly House Rent', 12000, 'Rent', 'expense')" class="text-[11px] font-semibold px-2.5 py-1 rounded-xl bg-indigo-50/90 dark:bg-indigo-500/15 text-indigo-800 dark:text-indigo-300 border border-indigo-200/70">Rent ₹12,000</button>
+                <button type="button" onclick="applyQuickPreset('Freelance Credit', 10000, 'Freelance & Side Income', 'income')" class="text-[11px] font-semibold px-2.5 py-1 rounded-xl bg-teal-50/90 dark:bg-teal-500/15 text-teal-800 dark:text-teal-300 border border-teal-200/70">Bonus +₹10,000</button>
+              </div>
+            </div>
+
+            <form id="txForm" onsubmit="handleAddTransaction(event)" novalidate class="space-y-3.5">
+              <input type="hidden" id="txFlowKind" value="expense" />
+              <div>
+                <label for="txTitle" class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">Description / Merchant</label>
+                <input id="txTitle" type="text" oninput="validateTxFormLive()" placeholder="e.g., Swiggy, Rent, Freelance Bonus" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+                <p id="txTitleError" class="hidden text-[11px] font-semibold text-rose-600 mt-1">Please enter a merchant or description.</p>
+              </div>
+
+              <div class="grid grid-cols-2 gap-3">
+                <div>
+                  <label for="txAmount" class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">Amount (₹)</label>
+                  <input id="txAmount" type="number" inputmode="numeric" min="1" step="1" oninput="validateTxFormLive()" placeholder="e.g., 1200" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+                  <p id="txAmountError" class="hidden text-[11px] font-semibold text-rose-600 mt-1">Enter an amount greater than ₹0.</p>
+                </div>
+
+                <div>
+                  <label for="txCategory" class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">Category</label>
+                  <select id="txCategory" onchange="syncPriorityForCategory()" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                    <option value="Rent">Rent</option>
+                    <option value="Groceries">Groceries</option>
+                    <option value="Eat Outside" selected>Eat Outside</option>
+                    <option value="Transport & Fuel">Transport & Fuel</option>
+                    <option value="Utilities & Bills">Utilities & Bills</option>
+                    <option value="Entertainment">Entertainment</option>
+                    <option value="Medical Expenses">Medical Expenses</option>
+                    <option value="Shopping">Shopping</option>
+                    <option value="Salary & Bonus">Salary & Bonus</option>
+                    <option value="Freelance & Side Income">Freelance & Side Income</option>
+                    <option value="Other">Other</option>
+                  </select>
+                </div>
+              </div>
+
+              <div id="priorityTagRow">
+                <div class="flex items-center justify-between mb-1">
+                  <label class="text-xs font-semibold text-slate-600 dark:text-slate-400">Spending Priority</label>
+                  <span id="autoPriorityHint" class="text-[10px] font-semibold text-slate-400">Auto-suggested for category</span>
+                </div>
+                <div class="grid grid-cols-2 gap-2 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl">
+                  <button type="button" id="prioEssentialBtn" onclick="setPriorityTag('Essential')" class="py-1.5 text-xs font-bold rounded-lg text-slate-600 dark:text-slate-400 transition">Essential (Needs)</button>
+                  <button type="button" id="prioDiscretionaryBtn" onclick="setPriorityTag('Discretionary')" class="py-1.5 text-xs font-bold rounded-lg bg-amber-500 text-white shadow-sm transition">Discretionary (Wants)</button>
+                </div>
+                <input type="hidden" id="txPriority" value="Discretionary" />
+              </div>
+
+              <button type="submit" id="txSubmitBtn" class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-sm transition flex items-center justify-center gap-2">
+                <i data-lucide="plus-circle" class="w-4 h-4"></i>
+                <span>Add Expense Entry</span>
+              </button>
+            </form>
+          </div>
+
+          <div class="lg:col-span-7 bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 class="text-base font-display font-bold text-slate-900 dark:text-white">Income & Expense Ledger</h2>
+                <p id="ledgerSummaryLine" class="text-xs text-slate-500 dark:text-slate-400">All recorded cashflows</p>
+              </div>
+              <div class="flex items-center gap-2">
+                <button onclick="exportLedgerCSV()" class="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1.5 transition">
+                  <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                  <span>Export CSV</span>
+                </button>
+                <button onclick="openClearAllModal()" class="px-2.5 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-500/15 text-xs font-bold text-rose-600 flex items-center gap-1 transition">
+                  <i data-lucide="trash" class="w-3.5 h-3.5"></i>
+                  <span>Clear All</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="space-y-2.5">
+              <div class="relative">
+                <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+                <input id="ledgerSearch" type="text" oninput="renderTransactionsLedger()" placeholder="Search merchant, salary, or category... (Press /)" class="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+              </div>
+
+              <div class="flex flex-wrap gap-1.5">
+                <button onclick="setLedgerFilter('ALL')" data-filter="ALL" class="filter-pill px-3 py-1 rounded-xl text-xs font-bold bg-slate-900 dark:bg-white text-white dark:text-slate-900">All</button>
+                <button onclick="setLedgerFilter('income')" data-filter="income" class="filter-pill px-3 py-1 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">Income (+)</button>
+                <button onclick="setLedgerFilter('expense')" data-filter="expense" class="filter-pill px-3 py-1 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">Expenses (-)</button>
+                <button onclick="setLedgerFilter('Essential')" data-filter="Essential" class="filter-pill px-3 py-1 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">Essential</button>
+                <button onclick="setLedgerFilter('Discretionary')" data-filter="Discretionary" class="filter-pill px-3 py-1 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">Discretionary</button>
+              </div>
+            </div>
+
+            <div id="ledgerRowsContainer" class="divide-y divide-slate-100 dark:divide-slate-800 max-h-[460px] overflow-y-auto pr-1"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===================================================================
+           TAB 4: SAVINGS COACH, SIMULATOR & FINANCIAL GOALS
+      ==================================================================== -->
+      <section id="tab-coach" class="tab-section hidden space-y-5 animate-panel">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <div class="lg:col-span-7 space-y-5">
+            <div class="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-3">
+              <div class="flex items-center justify-between">
+                <div>
+                  <h2 class="text-base font-display font-bold text-slate-900 dark:text-white">Monthly Savings Target</h2>
+                  <p class="text-xs text-slate-500 dark:text-slate-400">Pay Yourself First rule on salary day</p>
+                </div>
+                <span id="coachTargetBadge" class="text-sm font-display font-extrabold text-emerald-600 dark:text-emerald-400">30% (₹15,000)</span>
+              </div>
+              <input id="targetSavingsRange" type="range" min="10" max="60" step="5" value="30" oninput="handleTargetSlider()" class="w-full accent-emerald-600 cursor-pointer" />
+              <div class="flex justify-between text-[11px] font-medium text-slate-400">
+                <span>10% Starter</span>
+                <span>30% Balanced</span>
+                <span>60% FIRE</span>
+              </div>
+            </div>
+
+            <div class="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-4">
+              <div class="flex items-center justify-between">
+                <div>
+                  <h2 class="text-base font-display font-bold text-slate-900 dark:text-white">Interactive Savings Simulator</h2>
+                  <p class="text-xs text-slate-500 dark:text-slate-400">See how trimming discretionary expenses accelerates wealth & your emergency fund</p>
+                </div>
+                <span id="simCutPctLabel" class="px-2.5 py-1 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-display font-extrabold text-xs">Cut 25%</span>
+              </div>
+
+              <input id="simCutRange" type="range" min="0" max="100" step="5" value="25" oninput="recalculateDashboard()" class="w-full accent-emerald-600 cursor-pointer" />
+
+              <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/60 dark:border-slate-700/60">
+                  <span class="text-[10px] font-bold uppercase text-slate-400 block">Extra Saved / Mo</span>
+                  <span id="simExtraMonthly" class="font-display font-extrabold text-sm sm:text-base text-emerald-600">+₹575</span>
+                </div>
+                <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/60 dark:border-slate-700/60">
+                  <span class="text-[10px] font-bold uppercase text-slate-400 block">Total Monthly Save</span>
+                  <span id="simTotalMonthly" class="font-display font-extrabold text-sm sm:text-base text-slate-900 dark:text-white">₹35,775</span>
+                </div>
+                <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/60 dark:border-slate-700/60">
+                  <span class="text-[10px] font-bold uppercase text-slate-400 block">12-Month Wealth</span>
+                  <span id="simAnnualWealth" class="font-display font-extrabold text-sm sm:text-base text-slate-900 dark:text-white">₹4,29,300</span>
+                </div>
+                <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/60 dark:border-slate-700/60">
+                  <span class="text-[10px] font-bold uppercase text-slate-400 block">3-Mo Emergency Fund</span>
+                  <span id="simEmergencyTime" class="font-display font-extrabold text-sm sm:text-base text-sky-600">1.0 mos</span>
+                </div>
+              </div>
+
+              <div id="smartSuggestionsBox" class="space-y-2 pt-1"></div>
+            </div>
+          </div>
+
+          <div class="lg:col-span-5 bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-4 h-fit">
+            <div>
+              <h2 class="text-base font-display font-bold text-slate-900 dark:text-white">Stability & Goal Planner</h2>
+              <p class="text-xs text-slate-500 dark:text-slate-400">Allocate monthly surplus toward emergencies, travel, or upskilling</p>
+            </div>
+
+            <form onsubmit="handleAddGoal(event)" class="grid grid-cols-12 gap-2">
+              <input id="goalNameInput" type="text" required placeholder="Goal (e.g., Goa Trip)" class="col-span-6 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+              <input id="goalTargetInput" type="number" required min="500" placeholder="Target ₹" class="col-span-4 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+              <button type="submit" class="col-span-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center justify-center">+</button>
+            </form>
+
+            <div id="goalsListContainer" class="space-y-3"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===================================================================
+           TAB 5: SUPABASE BACKEND, DATABASE & CLOUD SYNC
+      ==================================================================== -->
+      <section id="tab-cloud" class="tab-section hidden space-y-5 animate-panel">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <div class="lg:col-span-6 bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-4">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-2.5">
+                <div class="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center shadow-sm">
+                  <i data-lucide="database" class="w-5 h-5"></i>
+                </div>
+                <div>
+                  <h2 class="text-base font-display font-bold text-slate-900 dark:text-white">Supabase Backend & PostgreSQL</h2>
+                  <p class="text-xs text-slate-500 dark:text-slate-400">Sync your salary, budget, transactions & goals across web and mobile</p>
+                </div>
+              </div>
+              <span id="supabaseStatusPill" class="text-[10px] font-bold px-2.5 py-1 rounded-full bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300">Offline / Local</span>
+            </div>
+
+            <form onsubmit="saveSupabaseCredentials(event)" class="space-y-3 pt-1">
+              <div>
+                <label for="sbUrlInput" class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">Supabase Project URL</label>
+                <input id="sbUrlInput" type="url" required placeholder="https://xyzcompany.supabase.co" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+              </div>
+
+              <div>
+                <label for="sbAnonKeyInput" class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">Supabase Anon Public Key</label>
+                <input id="sbAnonKeyInput" type="password" required placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+              </div>
+
+              <button type="submit" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition">
+                Save & Initialize Supabase Client
+              </button>
+            </form>
+
+            <div class="pt-3 border-t border-slate-200/80 dark:border-slate-800 space-y-2.5">
+              <div id="signedOutForms" class="flex items-center justify-between gap-2">
+                <span class="text-xs text-slate-600 dark:text-slate-400">Sign in with Email or Mobile (+91) OTP / Password</span>
+                <button type="button" onclick="openAuthGateway()" class="px-3.5 py-2 rounded-xl bg-slate-900 dark:bg-slate-800 text-white text-xs font-bold">Open Login Screen</button>
+              </div>
+
+              <div id="signedInProfile" class="hidden p-3.5 rounded-2xl bg-emerald-50/80 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 space-y-2.5">
+                <div class="flex items-center justify-between">
+                  <div>
+                    <span class="text-[10px] font-bold uppercase text-emerald-700 dark:text-emerald-400 block">Signed In & Active</span>
+                    <span id="signedInEmail" class="text-xs font-bold text-slate-900 dark:text-white">user@example.com</span>
+                  </div>
+                  <button type="button" onclick="handleSupabaseSignOut()" class="px-2.5 py-1 rounded-lg bg-rose-600 text-white text-[11px] font-bold">Sign Out</button>
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                  <button type="button" onclick="pushLocalToSupabase(true)" class="py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">Push Local → Cloud</button>
+                  <button type="button" onclick="pullFromSupabase(true)" class="py-2 rounded-xl bg-white dark:bg-slate-900 border border-emerald-300 text-emerald-700 dark:text-emerald-300 text-xs font-bold">Pull Cloud → App</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="lg:col-span-6 bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-3">
+            <div class="flex items-center justify-between">
+              <div>
+                <h3 class="text-base font-display font-bold text-slate-900 dark:text-white">Supabase PostgreSQL Schema (1-Click Copy)</h3>
+                <p class="text-xs text-slate-500 dark:text-slate-400">Paste this into Supabase → SQL Editor → Run once</p>
+              </div>
+              <button type="button" onclick="copySupabaseSQL()" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5 transition">
+                <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                <span>Copy SQL</span>
+              </button>
+            </div>
+
+            <pre id="supabaseSqlBlock" class="p-3.5 rounded-2xl bg-slate-950 text-emerald-300 text-[11px] font-mono overflow-x-auto max-h-80 leading-relaxed select-all">-- Run in Supabase SQL Editor to create tables & Row Level Security
+create table if not exists public.paisapath_profiles (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  base_salary numeric not null default 50000,
+  monthly_budget numeric not null default 30000,
+  target_savings_pct integer not null default 30,
+  transactions jsonb not null default '[]'::jsonb,
+  goals jsonb not null default '[]'::jsonb,
+  updated_at timestamptz not null default now()
+);
+
+alter table public.paisapath_profiles enable row level security;
+
+create policy "Users manage own PaisaPath data"
+  on public.paisapath_profiles
+  for all
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id);</pre>
+          </div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- =====================================================================
+       MOBILE FIXED BOTTOM NAVIGATION BAR
+  ====================================================================== -->
+  <nav class="lg:hidden fixed bottom-0 inset-x-0 bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl border-t border-slate-200/80 dark:border-slate-800 grid grid-cols-5 py-2 px-1 z-30">
+    <button onclick="switchTab('overview')" data-nav="overview" class="nav-btn-mob flex flex-col items-center justify-center gap-0.5 py-1 text-emerald-600 dark:text-emerald-400 font-bold text-[11px]">
+      <i data-lucide="layout-dashboard" class="w-5 h-5"></i>
+      <span>Overview</span>
+    </button>
+    <button onclick="switchTab('upload')" data-nav="upload" class="nav-btn-mob flex flex-col items-center justify-center gap-0.5 py-1 text-slate-500 dark:text-slate-400 font-semibold text-[11px]">
+      <i data-lucide="file-up" class="w-5 h-5"></i>
+      <span>Upload</span>
+    </button>
+    <button onclick="switchTab('transactions')" data-nav="transactions" class="nav-btn-mob relative flex flex-col items-center justify-center gap-0.5 py-1 text-slate-500 dark:text-slate-400 font-semibold text-[11px]">
+      <i data-lucide="arrow-left-right" class="w-5 h-5"></i>
+      <span>Ledger</span>
+      <span id="mobTxBadge" class="absolute top-0.5 right-3 text-[9px] font-extrabold px-1.5 rounded-full bg-emerald-600 text-white">4</span>
+    </button>
+    <button onclick="switchTab('coach')" data-nav="coach" class="nav-btn-mob flex flex-col items-center justify-center gap-0.5 py-1 text-slate-500 dark:text-slate-400 font-semibold text-[11px]">
+      <i data-lucide="sparkles" class="w-5 h-5"></i>
+      <span>Coach</span>
+    </button>
+    <button onclick="switchTab('cloud')" data-nav="cloud" class="nav-btn-mob flex flex-col items-center justify-center gap-0.5 py-1 text-slate-500 dark:text-slate-400 font-semibold text-[11px]">
+      <i data-lucide="database" class="w-5 h-5"></i>
+      <span>Cloud</span>
+    </button>
+  </nav>
+
+  <!-- Reset / Clear Modal -->
+  <div id="resetModal" class="hidden fixed inset-0 bg-slate-950/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 max-w-sm w-full rounded-3xl p-5 space-y-4 shadow-2xl animate-panel">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0"><i data-lucide="alert-triangle" class="w-5 h-5"></i></div>
+        <div>
+          <h3 id="confirmModalTitle" class="text-base font-display font-bold text-slate-900 dark:text-white">Reset PaisaPath Data?</h3>
+          <p id="confirmModalDesc" class="text-xs text-slate-500">Restores default ₹50,000 take-home salary, ₹30,000 budget, and sample entries.</p>
+        </div>
+      </div>
+      <div class="grid grid-cols-2 gap-2.5">
+        <button onclick="closeResetModal()" class="py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-bold">Cancel</button>
+        <button id="confirmModalActionBtn" onclick="confirmResetData()" class="py-2.5 rounded-xl bg-rose-600 text-white text-xs font-bold">Reset Now</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Help Modal -->
+  <div id="helpModal" class="hidden fixed inset-0 bg-slate-950/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 max-w-xl w-full max-h-[85vh] rounded-3xl shadow-2xl flex flex-col overflow-hidden animate-panel">
+      <div class="px-5 py-4 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between">
+        <h2 class="text-base font-display font-extrabold text-slate-900 dark:text-white">PaisaPath Quick Guide & Shortcuts</h2>
+        <button onclick="closeHelpModal()" class="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <div class="p-5 overflow-y-auto space-y-4 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+        <div class="p-3.5 rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/40 border border-emerald-200/70 dark:border-emerald-800 space-y-1">
+          <p class="font-bold text-emerald-800 dark:text-emerald-300">Multi-Mode Login & Cross-Device Sync</p>
+          <p>1. Sign in via <strong>Email ID</strong> or <strong>Mobile Number (+91)</strong> using either a <strong>6-digit OTP</strong> or a <strong>Password</strong>.</p>
+          <p>2. When connected to your Supabase project, every expense, salary update, and uploaded bank CSV syncs automatically between laptop and phone.</p>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div class="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200/70 dark:border-slate-700 flex justify-between"><span>New Entry</span><kbd class="font-mono font-bold">N</kbd></div>
+          <div class="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200/70 dark:border-slate-700 flex justify-between"><span>Upload File</span><kbd class="font-mono font-bold">U</kbd></div>
+          <div class="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200/70 dark:border-slate-700 flex justify-between"><span>Search Ledger</span><kbd class="font-mono font-bold">/</kbd></div>
+          <div class="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200/70 dark:border-slate-700 flex justify-between"><span>Close Modal</span><kbd class="font-mono font-bold">Esc</kbd></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. SUPABASE BACKEND CONFIGURATION (Pre-configured for your project)
+    // =========================================================================
+    const HARDCODED_SUPABASE_URL = 'https://awhhlmvjnvvbgvfdgwjs.supabase.co';
+    const HARDCODED_SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImF3aGhsbXZqbnZ2Ymd2ZmRnd2pzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTcxNzc3NzEsImV4cCI6MjExMjc1Mzc3MX0.0UG8SIwA5MAeCG7uGb_JUy_AD46iM949r2XxeziHwnU';
+
+    const STORAGE_KEY = 'paisapath_fullstack_v1';
+    const SB_CREDS_KEY = 'paisapath_supabase_creds';
+    const LOCAL_SESSION_KEY = 'paisapath_active_session';
+
+    let supabaseClient = null;
+    let currentCloudUser = null;
+    let cloudSyncDebounce = null;
+
+    // Login Gateway State
+    let loginChannel = 'email';
+    let loginMethod = 'otp';
+    let otpSentStep = false;
+    let isSignUpMode = false;
+
+    function openAuthGateway() {
+      otpSentStep = false;
+      resetGatewayStepUI();
+      document.getElementById('authGatewayOverlay').classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    function closeAuthGateway() {
+      document.getElementById('authGatewayOverlay').classList.add('hidden');
+    }
+
+    function continueAsDemoGuest() {
+      localStorage.setItem(LOCAL_SESSION_KEY, JSON.stringify({ mode: 'guest', label: 'Guest Mode' }));
+      closeAuthGateway();
+      showToast('Continuing in Guest Mode • Tap "Login / OTP" anytime to sign in.');
+    }
+
+    function setLoginChannel(channel) {
+      loginChannel = channel;
+      otpSentStep = false;
+      const emailBtn = document.getElementById('loginChannelEmailBtn');
+      const phoneBtn = document.getElementById('loginChannelPhoneBtn');
+      const emailForm = document.getElementById('gatewayEmailForm');
+      const phoneForm = document.getElementById('gatewayPhoneForm');
+
+      if (channel === 'email') {
+        emailBtn.className = 'py-2 rounded-xl bg-white dark:bg-slate-900 text-emerald-700 dark:text-emerald-400 shadow-sm flex items-center justify-center gap-1.5 transition';
+        phoneBtn.className = 'py-2 rounded-xl text-slate-600 dark:text-slate-400 flex items-center justify-center gap-1.5 transition';
+        emailForm.classList.remove('hidden');
+        phoneForm.classList.add('hidden');
+      } else {
+        phoneBtn.className = 'py-2 rounded-xl bg-white dark:bg-slate-900 text-emerald-700 dark:text-emerald-400 shadow-sm flex items-center justify-center gap-1.5 transition';
+        emailBtn.className = 'py-2 rounded-xl text-slate-600 dark:text-slate-400 flex items-center justify-center gap-1.5 transition';
+        phoneForm.classList.remove('hidden');
+        emailForm.classList.add('hidden');
+      }
+      resetGatewayStepUI();
+    }
+
+    function setLoginMethod(method) {
+      loginMethod = method;
+      otpSentStep = false;
+      const otpBtn = document.getElementById('loginMethodOtpBtn');
+      const passBtn = document.getElementById('loginMethodPassBtn');
+
+      if (method === 'otp') {
+        otpBtn.className = 'px-3 py-1 rounded-lg bg-emerald-600 text-white transition';
+        passBtn.className = 'px-3 py-1 rounded-lg text-slate-600 dark:text-slate-400 transition';
+      } else {
+        passBtn.className = 'px-3 py-1 rounded-lg bg-emerald-600 text-white transition';
+        otpBtn.className = 'px-3 py-1 rounded-lg text-slate-600 dark:text-slate-400 transition';
+      }
+      resetGatewayStepUI();
+    }
+
+    function toggleGatewaySignUpMode() {
+      isSignUpMode = !isSignUpMode;
+      document.getElementById('gwSignupToggleBtn').textContent = isSignUpMode ? 'Already registered? Sign in' : 'New user? Create account';
+      resetGatewayStepUI();
+    }
+
+    function resetGatewayStepUI() {
+      document.getElementById('loginFeedbackBox').classList.add('hidden');
+      document.getElementById('gwOtpVerifyGroup').classList.add('hidden');
+      document.getElementById('gwPhoneOtpVerifyGroup').classList.add('hidden');
+
+      const emailPass = document.getElementById('gwEmailPassGroup');
+      const phonePass = document.getElementById('gwPhonePassGroup');
+      const emailBtnLabel = document.getElementById('gwPrimaryBtnLabel');
+      const phoneBtnLabel = document.getElementById('gwPhoneBtnLabel');
+
+      if (loginMethod === 'password') {
+        emailPass.classList.remove('hidden');
+        phonePass.classList.remove('hidden');
+        emailBtnLabel.textContent = isSignUpMode ? 'Create Account with Email' : 'Sign In with Email & Password';
+        phoneBtnLabel.textContent = 'Sign In with Mobile & Password';
+      } else {
+        emailPass.classList.add('hidden');
+        phonePass.classList.add('hidden');
+        emailBtnLabel.textContent = otpSentStep ? 'Verify Email OTP & Enter App' : 'Send 6-Digit Email OTP';
+        phoneBtnLabel.textContent = otpSentStep ? 'Verify SMS OTP & Enter App' : 'Send 6-Digit SMS OTP';
+      }
+    }
+
+    function showGatewayFeedback(msg, type = 'info') {
+      const box = document.getElementById('loginFeedbackBox');
+      box.classList.remove('hidden', 'bg-emerald-50', 'text-emerald-800', 'bg-rose-50', 'text-rose-800', 'bg-amber-50', 'text-amber-800');
+      if (type === 'error') box.classList.add('bg-rose-50', 'text-rose-800', 'border', 'border-rose-200');
+      else if (type === 'success') box.classList.add('bg-emerald-50', 'text-emerald-800', 'border', 'border-emerald-200');
+      else box.classList.add('bg-amber-50', 'text-amber-800', 'border', 'border-amber-200');
+      box.textContent = msg;
+    }
+
+    async function saveSupabaseFromLogin() {
+      const url = document.getElementById('gwSbUrl').value.trim();
+      const key = document.getElementById('gwSbKey').value.trim();
+      if (!url || !key) {
+        showGatewayFeedback('Please enter both Supabase Project URL and Anon Key.', 'error');
+        return;
+      }
+      localStorage.setItem(SB_CREDS_KEY, JSON.stringify({ url, key }));
+      await initSupabaseClient();
+      showGatewayFeedback('Supabase keys saved! Now sign in with Email or Mobile.', 'success');
+    }
+
+    async function handleGatewaySubmit(e) {
+      e.preventDefault();
+
+      // CHANNEL 1: EMAIL ID
+      if (loginChannel === 'email') {
+        const email = document.getElementById('gwEmailInput').value.trim();
+        if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+          showGatewayFeedback('Please enter a valid email address (e.g., name@gmail.com).', 'error');
+          return;
+        }
+
+        if (loginMethod === 'password') {
+          const password = document.getElementById('gwEmailPassInput').value;
+          if (!password || password.length < 6) {
+            showGatewayFeedback('Password must be at least 6 characters long.', 'error');
+            return;
+          }
+          if (supabaseClient) {
+            const res = isSignUpMode
+              ? await supabaseClient.auth.signUp({ email, password })
+              : await supabaseClient.auth.signInWithPassword({ email, password });
+            if (res.error) { showGatewayFeedback(res.error.message, 'error'); return; }
+            if (res.data?.user) {
+              currentCloudUser = res.data.user;
+              updateCloudUIState(true);
+              if (isSignUpMode) await pushLocalToSupabase(false);
+              else await pullFromSupabase(false);
+              completeAuthenticatedSession(email, true);
+              return;
+            }
+          }
+          completeAuthenticatedSession(email, false);
+          return;
+        }
+
+        if (!otpSentStep) {
+          if (supabaseClient) {
+            const { error } = await supabaseClient.auth.signInWithOtp({ email });
+            if (error) { showGatewayFeedback(error.message, 'error'); return; }
+            showGatewayFeedback(`6-digit OTP sent to ${email}! Check your inbox.`, 'success');
+          } else {
+            showGatewayFeedback(`Demo OTP ready for ${email}. Enter 123456 below (or connect Supabase for live email OTP).`, 'info');
+          }
+          otpSentStep = true;
+          document.getElementById('gwOtpVerifyGroup').classList.remove('hidden');
+          document.getElementById('gwPrimaryBtnLabel').textContent = 'Verify Email OTP & Enter App';
+          document.getElementById('gwOtpCodeInput').focus();
+        } else {
+          const token = document.getElementById('gwOtpCodeInput').value.trim();
+          if (token.length < 6) {
+            showGatewayFeedback('Please enter the 6-digit OTP code.', 'error');
+            return;
+          }
+          if (supabaseClient) {
+            const { data, error } = await supabaseClient.auth.verifyOtp({ email, token, type: 'email' });
+            if (error) { showGatewayFeedback(error.message, 'error'); return; }
+            if (data?.user) {
+              currentCloudUser = data.user;
+              updateCloudUIState(true);
+              await pullFromSupabase(false);
+              completeAuthenticatedSession(email, true);
+              return;
+            }
+          }
+          if (token === '123456') {
+            completeAuthenticatedSession(email, false);
+          } else {
+            showGatewayFeedback('Invalid OTP. Use 123456 in Demo Mode or connect Supabase for live OTP.', 'error');
+          }
+        }
+        return;
+      }
+
+      // CHANNEL 2: INDIAN MOBILE NUMBER (+91)
+      if (loginChannel === 'phone') {
+        const rawDigits = document.getElementById('gwPhoneInput').value.replace(/\D/g, '');
+        if (!/^[6-9]\d{9}$/.test(rawDigits)) {
+          showGatewayFeedback('Enter a valid 10-digit Indian mobile number starting with 6–9.', 'error');
+          return;
+        }
+        const fullPhone = `+91${rawDigits}`;
+
+        if (loginMethod === 'password') {
+          const password = document.getElementById('gwPhonePassInput').value;
+          if (!password || password.length < 6) {
+            showGatewayFeedback('Password must be at least 6 characters long.', 'error');
+            return;
+          }
+          if (supabaseClient) {
+            let res = await supabaseClient.auth.signInWithPassword({ phone: fullPhone, password });
+            if (res.error) res = await supabaseClient.auth.signUp({ phone: fullPhone, password });
+            if (res.error) { showGatewayFeedback(res.error.message, 'error'); return; }
+            if (res.data?.user) {
+              currentCloudUser = res.data.user;
+              updateCloudUIState(true);
+              await pullFromSupabase(false);
+              completeAuthenticatedSession(fullPhone, true);
+              return;
+            }
+          }
+          completeAuthenticatedSession(fullPhone, false);
+          return;
+        }
+
+        if (!otpSentStep) {
+          if (supabaseClient) {
+            const { error } = await supabaseClient.auth.signInWithOtp({ phone: fullPhone });
+            if (error) { showGatewayFeedback(error.message, 'error'); return; }
+            showGatewayFeedback(`6-digit SMS OTP sent to ${fullPhone}!`, 'success');
+          } else {
+            showGatewayFeedback(`Demo SMS OTP ready for ${fullPhone}. Enter 123456 below (or connect Supabase Twilio/MSG91 for live SMS).`, 'info');
+          }
+          otpSentStep = true;
+          document.getElementById('gwPhoneOtpVerifyGroup').classList.remove('hidden');
+          document.getElementById('gwPhoneBtnLabel').textContent = 'Verify SMS OTP & Enter App';
+          document.getElementById('gwPhoneOtpInput').focus();
+        } else {
+          const token = document.getElementById('gwPhoneOtpInput').value.trim();
+          if (token.length < 6) {
+            showGatewayFeedback('Please enter the 6-digit SMS OTP.', 'error');
+            return;
+          }
+          if (supabaseClient) {
+            const { data, error } = await supabaseClient.auth.verifyOtp({ phone: fullPhone, token, type: 'sms' });
+            if (error) { showGatewayFeedback(error.message, 'error'); return; }
+            if (data?.user) {
+              currentCloudUser = data.user;
+              updateCloudUIState(true);
+              await pullFromSupabase(false);
+              completeAuthenticatedSession(fullPhone, true);
+              return;
+            }
+          }
+          if (token === '123456') {
+            completeAuthenticatedSession(fullPhone, false);
+          } else {
+            showGatewayFeedback('Invalid SMS OTP. Use 123456 in Demo Mode or connect Supabase SMS provider.', 'error');
+          }
+        }
+      }
+    }
+
+    function completeAuthenticatedSession(identifier, isCloud) {
+      localStorage.setItem(LOCAL_SESSION_KEY, JSON.stringify({ mode: isCloud ? 'cloud' : 'local', identifier }));
+      document.getElementById('headerAuthLabel').textContent = identifier.length > 16 ? identifier.slice(0, 14) + '…' : identifier;
+      document.getElementById('sideAccountLabel').textContent = identifier;
+      document.getElementById('syncStatusText').textContent = isCloud
+        ? `Cloud Synced (${identifier})`
+        : `Signed In (${identifier}) • Local Storage Active`;
+      document.getElementById('signedOutForms').classList.add('hidden');
+      document.getElementById('signedInProfile').classList.remove('hidden');
+      document.getElementById('signedInEmail').textContent = identifier;
+      closeAuthGateway();
+      showToast(`Welcome to PaisaPath, ${identifier}!`);
+    }
+
+    function getSupabaseCreds() {
+      if (HARDCODED_SUPABASE_URL && HARDCODED_SUPABASE_ANON_KEY) {
+        return { url: HARDCODED_SUPABASE_URL, key: HARDCODED_SUPABASE_ANON_KEY };
+      }
+      try {
+        return JSON.parse(localStorage.getItem(SB_CREDS_KEY) || 'null');
+      } catch {
+        return null;
+      }
+    }
+
+    async function initSupabaseClient() {
+      const creds = getSupabaseCreds();
+      if (!creds || !creds.url || !creds.key || !window.supabase) return;
+      document.getElementById('sbUrlInput').value = creds.url;
+      document.getElementById('sbAnonKeyInput').value = creds.key;
+      document.getElementById('gwSbUrl').value = creds.url;
+      document.getElementById('gwSbKey').value = creds.key;
+      document.getElementById('loginGatewayCloudBadge').textContent = '● Cloud Connected';
+
+      try {
+        supabaseClient = window.supabase.createClient(creds.url, creds.key);
+        const { data: { session } } = await supabaseClient.auth.getSession();
+        if (session?.user) {
+          currentCloudUser = session.user;
+          const idLabel = session.user.email || session.user.phone || 'Cloud User';
+          updateCloudUIState(true);
+          completeAuthenticatedSession(idLabel, true);
+          await pullFromSupabase(false);
+        } else {
+          updateCloudUIState(false, true);
+        }
+      } catch (err) {
+        console.warn('Supabase init error:', err);
+      }
+    }
+
+    async function saveSupabaseCredentials(e) {
+      e.preventDefault();
+      const url = document.getElementById('sbUrlInput').value.trim();
+      const key = document.getElementById('sbAnonKeyInput').value.trim();
+      if (!url || !key) return;
+      localStorage.setItem(SB_CREDS_KEY, JSON.stringify({ url, key }));
+      await initSupabaseClient();
+      showToast('Supabase client initialized! Click Login / OTP to sign in.');
+    }
+
+    async function handleSupabaseSignOut() {
+      if (supabaseClient) await supabaseClient.auth.signOut();
+      currentCloudUser = null;
+      localStorage.removeItem(LOCAL_SESSION_KEY);
+      updateCloudUIState(false, true);
+      openAuthGateway();
+      showToast('Signed out successfully');
+    }
+
+    function updateCloudUIState(isSignedIn, hasCreds = true) {
+      const pill = document.getElementById('supabaseStatusPill');
+      const sidePill = document.getElementById('cloudSidePill');
+
+      if (isSignedIn && currentCloudUser) {
+        pill.className = 'text-[10px] font-bold px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300';
+        pill.textContent = '● Cloud Connected';
+        if (sidePill) { sidePill.textContent = 'Live'; sidePill.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'; }
+        document.getElementById('signedOutForms').classList.add('hidden');
+        document.getElementById('signedInProfile').classList.remove('hidden');
+      } else {
+        pill.className = 'text-[10px] font-bold px-2.5 py-1 rounded-full bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300';
+        pill.textContent = hasCreds ? 'Ready to Sign In' : 'Offline / Local';
+        if (sidePill) sidePill.textContent = 'Local';
+        document.getElementById('headerAuthLabel').textContent = 'Login / OTP';
+        document.getElementById('sideAccountLabel').textContent = 'Login / Switch Account';
+        document.getElementById('syncStatusText').textContent = 'Guest Mode • Click Login for Cloud Sync';
+        document.getElementById('signedOutForms').classList.remove('hidden');
+        document.getElementById('signedInProfile').classList.add('hidden');
+      }
+    }
+
+    async function pushLocalToSupabase(notify = false) {
+      if (!supabaseClient || !currentCloudUser) return;
+      const payload = {
+        user_id: currentCloudUser.id,
+        base_salary: appState.baseSalary,
+        monthly_budget: appState.monthlyBudget,
+        target_savings_pct: appState.targetSavingsPct,
+        transactions: appState.transactions,
+        goals: appState.goals,
+        updated_at: new Date().toISOString()
+      };
+      const { error } = await supabaseClient.from('paisapath_profiles').upsert(payload);
+      if (error) {
+        if (notify) showToast(`Sync error: ${error.message}`);
+      } else if (notify) {
+        showToast('Pushed all local data to Supabase PostgreSQL!');
+      }
+    }
+
+    async function pullFromSupabase(notify = false) {
+      if (!supabaseClient || !currentCloudUser) return;
+      const { data, error } = await supabaseClient
+        .from('paisapath_profiles')
+        .select('*')
+        .eq('user_id', currentCloudUser.id)
+        .single();
+
+      if (error && error.code !== 'PGRST116') {
+        if (notify) showToast(`Pull error: ${error.message}`);
+        return;
+      }
+      if (data) {
+        appState.baseSalary = Number(data.base_salary ?? 50000);
+        appState.monthlyBudget = Number(data.monthly_budget ?? 30000);
+        appState.targetSavingsPct = Number(data.target_savings_pct ?? 30);
+        appState.transactions = Array.isArray(data.transactions) ? data.transactions : [];
+        appState.goals = Array.isArray(data.goals) ? data.goals : [];
+        document.getElementById('baseSalaryInput').value = appState.baseSalary;
+        document.getElementById('monthlyBudgetInput').value = appState.monthlyBudget;
+        document.getElementById('targetSavingsRange').value = appState.targetSavingsPct;
+        recalculateDashboard(false);
+        if (notify) showToast('Pulled latest cloud data from Supabase!');
+      }
+    }
+
+    function copySupabaseSQL() {
+      const sql = document.getElementById('supabaseSqlBlock').textContent;
+      navigator.clipboard.writeText(sql);
+      showToast('Copied PostgreSQL schema! Paste into Supabase SQL Editor.');
+    }
+
+    // =========================================================================
+    // 2. APP STATE, CATEGORIES & MERCHANT AUTO-CLASSIFIER
+    // =========================================================================
+    const CATEGORY_CONFIG = {
+      'Rent': { flow: 'expense', priority: 'Essential', color: 'bg-indigo-500' },
+      'Groceries': { flow: 'expense', priority: 'Essential', color: 'bg-emerald-500' },
+      'Transport & Fuel': { flow: 'expense', priority: 'Essential', color: 'bg-sky-500' },
+      'Utilities & Bills': { flow: 'expense', priority: 'Essential', color: 'bg-cyan-500' },
+      'Medical Expenses': { flow: 'expense', priority: 'Essential', color: 'bg-rose-500' },
+      'Eat Outside': { flow: 'expense', priority: 'Discretionary', color: 'bg-amber-500' },
+      'Entertainment': { flow: 'expense', priority: 'Discretionary', color: 'bg-purple-500' },
+      'Shopping': { flow: 'expense', priority: 'Discretionary', color: 'bg-pink-500' },
+      'Salary & Bonus': { flow: 'income', priority: 'Income', color: 'bg-emerald-600' },
+      'Freelance & Side Income': { flow: 'income', priority: 'Income', color: 'bg-teal-600' },
+      'Other': { flow: 'expense', priority: 'Discretionary', color: 'bg-slate-500' }
+    };
+
+    const MERCHANT_RULES = [
+      { keys: ['salary', 'payroll', 'stipend', 'bonus', 'credit', 'dividend', 'refund', 'freelance', 'consulting'], category: 'Salary & Bonus', flow: 'income', priority: 'Income' },
+      { keys: ['rent', 'landlord', 'maintenance', 'society', 'pg ', 'hostel'], category: 'Rent', flow: 'expense', priority: 'Essential' },
+      { keys: ['blinkit', 'zepto', 'bigbasket', 'dmart', 'grocery', 'supermarket', 'milk', 'vegetables', 'instamart'], category: 'Groceries', flow: 'expense', priority: 'Essential' },
+      { keys: ['swiggy', 'zomato', 'restaurant', 'cafe', 'starbucks', 'coffee', 'pizza', 'burger', 'dining', 'eat'], category: 'Eat Outside', flow: 'expense', priority: 'Discretionary' },
+      { keys: ['uber', 'ola', 'rapido', 'metro', 'petrol', 'diesel', 'fuel', 'irctc', 'shell', 'cab', 'auto'], category: 'Transport & Fuel', flow: 'expense', priority: 'Essential' },
+      { keys: ['airtel', 'jio', 'vi ', 'bescom', 'electricity', 'water', 'gas', 'broadband', 'fiber', 'wifi', 'recharge', 'bill'], category: 'Utilities & Bills', flow: 'expense', priority: 'Essential' },
+      { keys: ['apollo', 'medplus', 'pharmeasy', '1mg', 'hospital', 'clinic', 'medical', 'pharmacy', 'doctor'], category: 'Medical Expenses', flow: 'expense', priority: 'Essential' },
+      { keys: ['bookmyshow', 'netflix', 'prime', 'spotify', 'movie', 'pvr', 'inox', 'imax', 'gaming'], category: 'Entertainment', flow: 'expense', priority: 'Discretionary' },
+      { keys: ['amazon', 'flipkart', 'myntra', 'ajio', 'zara', 'mall', 'shopping'], category: 'Shopping', flow: 'expense', priority: 'Discretionary' }
+    ];
+
+    const DEFAULT_DATA = {
+      baseSalary: 50000,
+      monthlyBudget: 30000,
+      targetSavingsPct: 30,
+      transactions: [
+        { id: 101, flow: 'expense', title: 'Monthly Apartment Rent', amount: 12000, category: 'Rent', priority: 'Essential', date: '1st of month' },
+        { id: 102, flow: 'expense', title: 'Eat Outside & Coffee', amount: 1500, category: 'Eat Outside', priority: 'Discretionary', date: '5th of month' },
+        { id: 103, flow: 'expense', title: 'Entertainment & OTT', amount: 800, category: 'Entertainment', priority: 'Discretionary', date: '8th of month' },
+        { id: 104, flow: 'expense', title: 'Medical Expenses & Pharmacy', amount: 500, category: 'Medical Expenses', priority: 'Essential', date: '10th of month' }
+      ],
+      goals: [
+        { id: 201, name: '3-Month Emergency Fund', target: 45000, saved: 35200 },
+        { id: 202, name: 'Upskilling & Certification', target: 18000, saved: 9000 }
+      ]
+    };
+
+    function loadAppState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return JSON.parse(JSON.stringify(DEFAULT_DATA));
+        const parsed = JSON.parse(raw);
+        return {
+          baseSalary: Number(parsed.baseSalary ?? 50000),
+          monthlyBudget: Number(parsed.monthlyBudget ?? 30000),
+          targetSavingsPct: Number(parsed.targetSavingsPct ?? 30),
+          transactions: Array.isArray(parsed.transactions) ? parsed.transactions : DEFAULT_DATA.transactions,
+          goals: Array.isArray(parsed.goals) ? parsed.goals : DEFAULT_DATA.goals
+        };
+      } catch {
+        return JSON.parse(JSON.stringify(DEFAULT_DATA));
+      }
+    }
+
+    function persistState(syncCloud = true) {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(appState)); } catch {}
+      if (syncCloud && currentCloudUser) {
+        clearTimeout(cloudSyncDebounce);
+        cloudSyncDebounce = setTimeout(() => pushLocalToSupabase(false), 800);
+      }
+    }
+
+    let appState = loadAppState();
+    let stagedUploads = [];
+    let ledgerFilter = 'ALL';
+    let toastTimer = null;
+    let toastInterval = null;
+    let lastUndoSnapshot = null;
+    let pendingModalAction = 'reset';
+
+    function formatINR(val) {
+      const num = Math.round(Number(val) || 0);
+      return `${num < 0 ? '-' : ''}₹${Math.abs(num).toLocaleString('en-IN')}`;
+    }
+
+    function showToast(msg, undoStateSnapshot = null) {
+      const box = document.getElementById('toastContainer');
+      const undoBtn = document.getElementById('toastUndoBtn');
+      const countEl = document.getElementById('toastCountdown');
+      document.getElementById('toastText').textContent = msg;
+      box.classList.remove('hidden');
+
+      if (toastTimer) clearTimeout(toastTimer);
+      if (toastInterval) clearInterval(toastInterval);
+
+      if (undoStateSnapshot) {
+        lastUndoSnapshot = JSON.parse(JSON.stringify(undoStateSnapshot));
+        undoBtn.classList.remove('hidden');
+        let remaining = 8;
+        countEl.textContent = remaining;
+        toastInterval = setInterval(() => {
+          remaining -= 1;
+          if (remaining > 0) countEl.textContent = remaining;
+        }, 1000);
+        toastTimer = setTimeout(() => hideToast(), 8000);
+      } else {
+        lastUndoSnapshot = null;
+        undoBtn.classList.add('hidden');
+        toastTimer = setTimeout(() => box.classList.add('hidden'), 3500);
+      }
+      lucide.createIcons();
+    }
+
+    function executeUndo() {
+      if (!lastUndoSnapshot) return;
+      appState = lastUndoSnapshot;
+      lastUndoSnapshot = null;
+      document.getElementById('baseSalaryInput').value = appState.baseSalary;
+      document.getElementById('monthlyBudgetInput').value = appState.monthlyBudget;
+      document.getElementById('targetSavingsRange').value = appState.targetSavingsPct;
+      hideToast();
+      recalculateDashboard();
+      showToast('Reverted previous action');
+    }
+
+    function hideToast() {
+      if (toastTimer) clearTimeout(toastTimer);
+      if (toastInterval) clearInterval(toastInterval);
+      document.getElementById('toastContainer').classList.add('hidden');
+    }
+
+    // =========================================================================
+    // 3. NAVIGATION & THEME
+    // =========================================================================
+    function switchTab(tabId) {
+      document.querySelectorAll('.tab-section').forEach(sec => sec.classList.add('hidden'));
+      document.getElementById(`tab-${tabId}`)?.classList.remove('hidden');
+
+      document.querySelectorAll('.nav-btn-side').forEach(btn => {
+        const isTarget = btn.dataset.nav === tabId;
+        btn.className = isTarget
+          ? 'nav-btn-side w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-bold bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 transition'
+          : 'nav-btn-side w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-semibold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/70 transition';
+      });
+
+      document.querySelectorAll('.nav-btn-mob').forEach(btn => {
+        const isTarget = btn.dataset.nav === tabId;
+        btn.className = isTarget
+          ? 'nav-btn-mob relative flex flex-col items-center justify-center gap-0.5 py-1 text-emerald-600 dark:text-emerald-400 font-bold text-[11px]'
+          : 'nav-btn-mob relative flex flex-col items-center justify-center gap-0.5 py-1 text-slate-500 dark:text-slate-400 font-semibold text-[11px]';
+      });
+    }
+
+    function toggleTheme() {
+      const isDark = document.documentElement.classList.toggle('dark');
+      const label = document.getElementById('themeLabelDesktop');
+      if (label) label.textContent = isDark ? 'Light Mode' : 'Dark Mode';
+    }
+
+    // =========================================================================
+    // 4. SMART FILE UPLOAD & PARSING
+    // =========================================================================
+    function classifyStatementLine(desc, explicitFlow = null) {
+      const lower = desc.toLowerCase();
+      for (const rule of MERCHANT_RULES) {
+        if (rule.keys.some(k => lower.includes(k))) {
+          const flow = explicitFlow || rule.flow;
+          return {
+            flow,
+            category: flow === 'income' && rule.flow !== 'income' ? 'Freelance & Side Income' : rule.category,
+            priority: flow === 'income' ? 'Income' : rule.priority
+          };
+        }
+      }
+      if (explicitFlow === 'income') return { flow: 'income', category: 'Freelance & Side Income', priority: 'Income' };
+      return { flow: 'expense', category: 'Shopping', priority: 'Discretionary' };
+    }
+
+    const dropzoneEl = document.getElementById('fileDropzone');
+    if (dropzoneEl) {
+      dropzoneEl.addEventListener('dragover', e => { e.preventDefault(); dropzoneEl.classList.add('ring-2', 'ring-emerald-500'); });
+      dropzoneEl.addEventListener('dragleave', () => dropzoneEl.classList.remove('ring-2', 'ring-emerald-500'));
+      dropzoneEl.addEventListener('drop', e => {
+        e.preventDefault();
+        dropzoneEl.classList.remove('ring-2', 'ring-emerald-500');
+        if (e.dataTransfer?.files?.length) processUploadedFile(e.dataTransfer.files[0]);
+      });
+    }
+
+    function handleFileSelect(e) {
+      const file = e.target.files?.[0];
+      if (file) { processUploadedFile(file); e.target.value = ''; }
+    }
+
+    async function processUploadedFile(file) {
+      const ext = file.name.split('.').pop().toLowerCase();
+      updateParseStepper(1);
+      try {
+        let result = { valid: [], skipped: [] };
+        if (ext === 'xlsx' || ext === 'xls') {
+          const buf = await file.arrayBuffer();
+          const wb = XLSX.read(buf, { type: 'array' });
+          const csv = XLSX.utils.sheet_to_csv(wb.Sheets[wb.SheetNames[0]]);
+          result = parseLinesToTransactions(csv);
+        } else if (ext === 'json') {
+          result = parseJSONFile(await file.text());
+        } else {
+          result = parseLinesToTransactions(await file.text());
+        }
+
+        updateParseStepper(2);
+        setTimeout(() => updateParseStepper(3), 250);
+
+        if (result.valid.length === 0) {
+          showUploadDiagnostics(`No valid entries found in "${file.name}"`, 'Ensure each row has a description and ₹ amount.', result.skipped);
+          return;
+        }
+        if (result.skipped.length > 0) {
+          showUploadDiagnostics(`Imported ${result.valid.length} rows (${result.skipped.length} skipped)`, 'Skipped rows lacking a numeric ₹ amount:', result.skipped);
+        } else {
+          document.getElementById('uploadDiagnosticBox').classList.add('hidden');
+        }
+        stageEntries(result.valid, file.name);
+        showToast(`Fetched ${result.valid.length} entries from ${file.name}`);
+      } catch {
+        showUploadDiagnostics(`Unable to read "${file.name}"`, 'Upload a valid CSV, Excel, JSON, or TXT file.', []);
+      }
+    }
+
+    function updateParseStepper(step) {
+      const box = document.getElementById('parseProgressStepper');
+      const s1 = document.getElementById('step1Label');
+      const s2 = document.getElementById('step2Label');
+      const s3 = document.getElementById('step3Label');
+      const fill = document.getElementById('parseProgressFill');
+      box.classList.remove('hidden');
+      if (step === 1) { s1.className = 'text-emerald-600'; fill.style.width = '33%'; }
+      else if (step === 2) { s2.className = 'text-emerald-600'; s2.textContent = '2. Mapping Indian merchants ✓'; fill.style.width = '72%'; }
+      else { s3.className = 'text-emerald-600'; s3.textContent = '3. Ready to review ✓'; fill.style.width = '100%'; }
+    }
+
+    function showUploadDiagnostics(title, message, skippedLines) {
+      const box = document.getElementById('uploadDiagnosticBox');
+      document.getElementById('diagTitle').textContent = title;
+      document.getElementById('diagMessage').textContent = message;
+      document.getElementById('diagSkippedList').innerHTML = (skippedLines || []).slice(0, 6).map(s => `<li>${s}</li>`).join('');
+      box.classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    function downloadValidCSVTemplate() {
+      const sampleCSV = `Date,Narration,Type,Amount\n01/12/2026,MONTHLY SALARY CREDIT,CR,50000\n02/12/2026,HOUSE RENT TRANSFER,DR,12000\n04/12/2026,SWIGGY DINNER ORDER,DR,450\n06/12/2026,BLINKIT GROCERIES,DR,1200`;
+      const blob = new Blob([sampleCSV], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = 'PaisaPath-Valid-Statement-Template.csv'; a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function isDuplicateEntry(title, amount) {
+      const normTitle = title.toLowerCase().trim();
+      return appState.transactions.some(t => t.amount === amount && t.title.toLowerCase().trim() === normTitle);
+    }
+
+    function parseLinesToTransactions(rawText) {
+      const lines = rawText.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+      const valid = [], skipped = [];
+      lines.forEach((line, lineIdx) => {
+        if (/^(date|narration|description|particulars|merchant|type|category)[,;\t|]/i.test(line)) return;
+        const cols = line.includes('\t') ? line.split('\t') : line.includes('|') ? line.split('|') : line.split(/,(?=(?:(?:[^"]*"){2})*[^"]*$)/);
+        const tokens = cols.map(c => c.replace(/^"|"$/g, '').trim()).filter(Boolean);
+        let amount = 0, explicitSign = null;
+        const textParts = [];
+
+        for (const tok of tokens) {
+          if (/^\d{1,4}[-/]\d{1,2}[-/]\d{1,4}$/.test(tok)) continue;
+          if (/^(cr|credit|\+)$/i.test(tok)) { explicitSign = 'income'; continue; }
+          if (/^(dr|debit|-)$/i.test(tok)) { explicitSign = 'expense'; continue; }
+          const cleanedNum = tok.replace(/[₹,INR\s]/gi, '');
+          if (/^[+-]?\d+(\.\d{1,2})?$/.test(cleanedNum)) {
+            const val = parseFloat(cleanedNum);
+            if (Math.abs(val) >= 1 && Math.abs(val) <= 50000000 && amount === 0) {
+              if (cleanedNum.startsWith('+')) explicitSign = 'income';
+              amount = Math.round(Math.abs(val));
+              continue;
+            }
+          }
+          if (tok.length > 1) textParts.push(tok);
+        }
+
+        if (amount === 0) {
+          const m = line.match(/([+-])?\s*(?:₹|rs\.?|inr)?\s*(\d[\d,]*\.?\d*)/i);
+          if (m) {
+            const val = parseFloat(m[2].replace(/,/g, ''));
+            if (val >= 1 && val <= 50000000) {
+              if (m[1] === '+') explicitSign = 'income';
+              amount = Math.round(val);
+              const desc = line.replace(m[0], '').replace(/[-:|,]/g, ' ').trim();
+              if (desc) textParts.push(desc);
+            }
+          }
+        }
+
+        if (amount > 0) {
+          const title = (textParts.join(' • ') || 'Imported Entry').slice(0, 46);
+          const classified = classifyStatementLine(title, explicitSign);
+          const duplicate = isDuplicateEntry(title, amount);
+          valid.push({ id: Date.now() + Math.random(), selected: !duplicate, isDuplicate: duplicate, title, amount, flow: classified.flow, category: classified.category, priority: classified.priority });
+        } else {
+          skipped.push(`Line ${lineIdx + 1}: "${line.slice(0, 42)}"`);
+        }
+      });
+      return { valid, skipped };
+    }
+
+    function parseJSONFile(text) {
+      const data = JSON.parse(text);
+      const list = Array.isArray(data) ? data : (data.transactions || data.expenses || []);
+      const valid = [], skipped = [];
+      list.forEach((item, idx) => {
+        const title = String(item.title || item.description || item.merchant || 'Imported Item').slice(0, 46);
+        const amount = Math.round(Math.abs(Number(item.amount || 0)));
+        if (amount <= 0) { skipped.push(`Item #${idx + 1}: "${title}"`); return; }
+        const flow = item.flow === 'income' || item.type === 'income' ? 'income' : null;
+        const classified = classifyStatementLine(title, flow);
+        const duplicate = isDuplicateEntry(title, amount);
+        valid.push({ id: Date.now() + Math.random(), selected: !duplicate, isDuplicate: duplicate, title, amount, flow: classified.flow, category: classified.category, priority: classified.priority });
+      });
+      return { valid, skipped };
+    }
+
+    function parsePastedLines() {
+      const result = parseLinesToTransactions(document.getElementById('pasteRawInput').value);
+      updateParseStepper(3);
+      if (result.valid.length === 0) {
+        showUploadDiagnostics('No valid entries detected', 'Include a merchant and numeric ₹ amount.', result.skipped);
+        return;
+      }
+      stageEntries(result.valid, 'Pasted Statement Lines');
+    }
+
+    function loadSampleStatement() {
+      const sample = `Date,Narration,Type,Amount\n02/12/2026,FREELANCE UI CONSULTING CREDIT,CR,8500\n04/12/2026,UPI-SWIGGY-ORDER-921,DR,480\n06/12/2026,BLINKIT GROCERIES,DR,1350\n08/12/2026,UBER AIRPORT CAB,DR,420\n10/12/2026,AIRTEL FIBER WIFI BILL,DR,999`;
+      document.getElementById('pasteRawInput').value = sample;
+      updateParseStepper(3);
+      stageEntries(parseLinesToTransactions(sample).valid, 'Sample_Bank_Statement.csv');
+      showToast('Loaded sample bank statement!');
+    }
+
+    function stageEntries(items, sourceName) {
+      stagedUploads = items;
+      document.getElementById('stagedFileLabel').textContent = `Source: ${sourceName} (${items.length} entries)`;
+      document.getElementById('clearStagedBtn').classList.remove('hidden');
+      document.getElementById('stagedSummaryBar').classList.remove('hidden');
+      document.getElementById('confirmImportBtn').disabled = false;
+      renderStagedTable();
+    }
+
+    function toggleStagedRow(idx) { stagedUploads[idx].selected = !stagedUploads[idx].selected; renderStagedTable(); }
+    function changeStagedFlow(idx, newFlow) {
+      stagedUploads[idx].flow = newFlow;
+      stagedUploads[idx].category = newFlow === 'income' ? 'Salary & Bonus' : 'Shopping';
+      stagedUploads[idx].priority = newFlow === 'income' ? 'Income' : 'Discretionary';
+      renderStagedTable();
+    }
+    function changeStagedCategory(idx, newCat) {
+      stagedUploads[idx].category = newCat;
+      const cfg = CATEGORY_CONFIG[newCat];
+      if (cfg) { stagedUploads[idx].flow = cfg.flow; stagedUploads[idx].priority = cfg.priority; }
+      renderStagedTable();
+    }
+    function skipAllDuplicates() {
+      stagedUploads.forEach(item => { if (item.isDuplicate) item.selected = false; });
+      renderStagedTable();
+    }
+
+    function renderStagedTable() {
+      const container = document.getElementById('stagedRowsList');
+      const selected = stagedUploads.filter(x => x.selected);
+      const dupes = stagedUploads.filter(x => x.isDuplicate);
+      const incSum = selected.filter(x => x.flow === 'income').reduce((s, x) => s + x.amount, 0);
+      const expSum = selected.filter(x => x.flow === 'expense').reduce((s, x) => s + x.amount, 0);
+
+      const dupeBanner = document.getElementById('duplicateAlertBanner');
+      if (dupes.length > 0) {
+        dupeBanner.classList.remove('hidden');
+        document.getElementById('duplicateCountText').textContent = `${dupes.length} possible duplicate(s) auto-unchecked`;
+      } else {
+        dupeBanner.classList.add('hidden');
+      }
+
+      document.getElementById('stagedIncomeTotal').textContent = `+${formatINR(incSum)}`;
+      document.getElementById('stagedExpenseTotal').textContent = formatINR(expSum);
+
+      const categories = Object.keys(CATEGORY_CONFIG);
+      container.innerHTML = stagedUploads.map((item, idx) => {
+        const isInc = item.flow === 'income';
+        return `
+          <div class="py-3 flex items-center justify-between gap-2.5 ${item.selected ? '' : 'opacity-50'}">
+            <div class="flex items-center gap-2.5 min-w-0 flex-1">
+              <input type="checkbox" ${item.selected ? 'checked' : ''} onchange="toggleStagedRow(${idx})" class="w-4 h-4 accent-emerald-600 rounded shrink-0" />
+              <div class="min-w-0 flex-1">
+                <p class="text-xs font-bold text-slate-900 dark:text-white truncate">${item.title}</p>
+                <div class="flex flex-wrap items-center gap-1.5 mt-1">
+                  <select onchange="changeStagedFlow(${idx}, this.value)" class="text-[11px] font-bold rounded-lg px-2 py-0.5 border border-slate-200 dark:border-slate-700 ${isInc ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'}">
+                    <option value="expense" ${!isInc ? 'selected' : ''}>Expense (-)</option>
+                    <option value="income" ${isInc ? 'selected' : ''}>Income (+)</option>
+                  </select>
+                  <select onchange="changeStagedCategory(${idx}, this.value)" class="text-[11px] font-semibold rounded-lg px-2 py-0.5 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                    ${categories.map(c => `<option value="${c}" ${c === item.category ? 'selected' : ''}>${c}</option>`).join('')}
+                  </select>
+                </div>
+              </div>
+            </div>
+            <span class="text-xs sm:text-sm font-display font-extrabold shrink-0 ${isInc ? 'text-emerald-600' : 'text-slate-900 dark:text-white'}">
+              ${isInc ? '+' : '-'}${formatINR(item.amount)}
+            </span>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function clearStaged(notify = false) {
+      stagedUploads = [];
+      document.getElementById('stagedFileLabel').textContent = 'Upload a file or click "Load Sample Statement" to preview';
+      document.getElementById('clearStagedBtn').classList.add('hidden');
+      document.getElementById('stagedSummaryBar').classList.add('hidden');
+      document.getElementById('duplicateAlertBanner').classList.add('hidden');
+      document.getElementById('parseProgressStepper').classList.add('hidden');
+      document.getElementById('confirmImportBtn').disabled = true;
+      document.getElementById('stagedRowsList').innerHTML = `<div class="py-12 text-center text-xs text-slate-400">No file staged yet.</div>`;
+      if (notify) showToast('Discarded staged preview');
+    }
+
+    function incorporateStagedEntries() {
+      const chosen = stagedUploads.filter(x => x.selected && x.amount > 0);
+      if (chosen.length === 0) return;
+      const snapshot = JSON.parse(JSON.stringify(appState));
+      const day = new Date().getDate();
+      chosen.forEach(item => {
+        appState.transactions.unshift({
+          id: Date.now() + Math.random(),
+          flow: item.flow,
+          title: item.title,
+          amount: item.amount,
+          category: item.category,
+          priority: item.priority,
+          date: `${day}th • Imported`
+        });
+      });
+      clearStaged(false);
+      document.getElementById('pasteRawInput').value = '';
+      recalculateDashboard();
+      switchTab('overview');
+      showToast(`Incorporated ${chosen.length} entries into dashboard`, snapshot);
+    }
+
+    // =========================================================================
+    // 5. DASHBOARD CALCULATIONS & RENDERING
+    // =========================================================================
+    function handleTopInputs() {
+      const sal = parseFloat(document.getElementById('baseSalaryInput').value);
+      const bud = parseFloat(document.getElementById('monthlyBudgetInput').value);
+      appState.baseSalary = isNaN(sal) || sal < 0 ? 0 : sal;
+      appState.monthlyBudget = isNaN(bud) || bud < 0 ? 0 : bud;
+      recalculateDashboard();
+    }
+
+    function handleTargetSlider() {
+      appState.targetSavingsPct = Number(document.getElementById('targetSavingsRange').value) || 30;
+      recalculateDashboard();
+    }
+
+    function autoCapBudgetTo80Pct() {
+      const extraIncome = appState.transactions.filter(t => t.flow === 'income').reduce((s, t) => s + t.amount, 0);
+      appState.monthlyBudget = Math.round((appState.baseSalary + extraIncome) * 0.8);
+      document.getElementById('monthlyBudgetInput').value = appState.monthlyBudget;
+      recalculateDashboard();
+    }
+
+    function recalculateDashboard(syncCloud = true) {
+      persistState(syncCloud);
+
+      const extraIncome = appState.transactions.filter(t => t.flow === 'income').reduce((s, t) => s + t.amount, 0);
+      const totalIncome = appState.baseSalary + extraIncome;
+
+      const budgetWarnBanner = document.getElementById('budgetExceedsSalaryBanner');
+      if (appState.monthlyBudget > totalIncome && totalIncome > 0) {
+        budgetWarnBanner.classList.remove('hidden');
+        document.getElementById('budgetWarningMsg').textContent = `Your monthly budget (${formatINR(appState.monthlyBudget)}) exceeds your total income (${formatINR(totalIncome)}).`;
+      } else {
+        budgetWarnBanner.classList.add('hidden');
+      }
+
+      const expensesList = appState.transactions.filter(t => t.flow === 'expense');
+      const totalExpenses = expensesList.reduce((s, t) => s + t.amount, 0);
+      const balanceRemaining = totalIncome - totalExpenses;
+      const savingsRate = totalIncome > 0 ? ((balanceRemaining / totalIncome) * 100) : 0;
+      const targetSavingsAmt = Math.round((totalIncome * appState.targetSavingsPct) / 100);
+
+      const essentialAmt = expensesList.filter(e => e.priority === 'Essential').reduce((s, e) => s + e.amount, 0);
+      const discretionaryAmt = expensesList.filter(e => e.priority === 'Discretionary').reduce((s, e) => s + e.amount, 0);
+      const budgetPct = appState.monthlyBudget > 0 ? Math.round((totalExpenses / appState.monthlyBudget) * 100) : (totalExpenses > 0 ? 100 : 0);
+
+      document.getElementById('sideTxBadge').textContent = appState.transactions.length;
+      document.getElementById('mobTxBadge').textContent = appState.transactions.length;
+      document.getElementById('headerTotalIncome').textContent = formatINR(totalIncome);
+
+      let healthScore = 50;
+      if (savingsRate >= appState.targetSavingsPct) healthScore += 25;
+      else if (savingsRate > 0) healthScore += Math.round((savingsRate / Math.max(1, appState.targetSavingsPct)) * 20);
+      if (budgetPct <= 80) healthScore += 20;
+      else if (budgetPct <= 100) healthScore += 10;
+      else healthScore -= 15;
+      if (totalIncome > 0 && (discretionaryAmt / totalIncome) <= 0.3) healthScore += 5;
+      healthScore = Math.max(15, Math.min(100, healthScore));
+
+      document.getElementById('headerHealthScore').textContent = `${healthScore} / 100`;
+      document.getElementById('sideHealthScore').textContent = `${healthScore}/100`;
+      document.getElementById('sideHealthBar').style.width = `${healthScore}%`;
+      document.getElementById('headerHealthTag').textContent = healthScore >= 75 ? 'Healthy' : healthScore >= 50 ? 'Moderate' : 'Needs Focus';
+
+      const kpiBal = document.getElementById('kpiBalance');
+      kpiBal.textContent = formatINR(balanceRemaining);
+      kpiBal.className = `text-xl sm:text-2xl font-display font-extrabold ${balanceRemaining >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600'}`;
+
+      document.getElementById('kpiExpenses').textContent = formatINR(totalExpenses);
+      document.getElementById('kpiExpensesSub').textContent = `${expensesList.length} recorded expense${expensesList.length === 1 ? '' : 's'}`;
+      document.getElementById('kpiIncome').textContent = formatINR(totalIncome);
+      document.getElementById('kpiIncomeSub').textContent = extraIncome > 0 ? `Salary ${formatINR(appState.baseSalary)} + ${formatINR(extraIncome)} extra` : 'Monthly take-home salary';
+      document.getElementById('kpiSavingsRate').textContent = `${savingsRate.toFixed(1)}%`;
+      document.getElementById('kpiSavingsTargetSub').textContent = `Target: ${appState.targetSavingsPct}% (${formatINR(targetSavingsAmt)})`;
+
+      const utilPctEl = document.getElementById('budgetUtilPct');
+      const utilBarEl = document.getElementById('budgetBarFill');
+      const statusPillEl = document.getElementById('budgetStatusPill');
+      const safeBannerEl = document.getElementById('safeDailyBanner');
+      const budgetLeft = appState.monthlyBudget - totalExpenses;
+
+      utilPctEl.textContent = `${budgetPct}%`;
+      utilBarEl.style.width = `${Math.min(100, Math.max(0, budgetPct))}%`;
+      document.getElementById('budgetSpentText').textContent = formatINR(totalExpenses);
+      document.getElementById('budgetLimitText').textContent = formatINR(appState.monthlyBudget);
+
+      if (budgetPct < 80) {
+        utilPctEl.className = 'text-2xl font-display font-extrabold text-emerald-600 dark:text-emerald-400';
+        utilBarEl.className = 'h-full rounded-full bg-emerald-500 transition-all duration-500';
+        statusPillEl.textContent = 'Healthy';
+        safeBannerEl.innerHTML = `<span>Safe daily spend (next 15 days): <strong>${formatINR(Math.max(0, budgetLeft) / 15)}/day</strong></span><span class="text-[11px] font-bold uppercase">Healthy</span>`;
+      } else if (budgetPct < 100) {
+        utilPctEl.className = 'text-2xl font-display font-extrabold text-amber-600';
+        utilBarEl.className = 'h-full rounded-full bg-amber-500 transition-all duration-500';
+        statusPillEl.textContent = 'Approaching Limit';
+        safeBannerEl.innerHTML = `<span>Caution: <strong>${formatINR(budgetLeft)}</strong> remaining in budget</span><span class="text-[11px] font-bold uppercase">Caution</span>`;
+      } else {
+        utilPctEl.className = 'text-2xl font-display font-extrabold text-rose-600';
+        utilBarEl.className = 'h-full rounded-full bg-rose-500 transition-all duration-500';
+        statusPillEl.textContent = 'Over Budget';
+        safeBannerEl.innerHTML = `<span>Budget exceeded by <strong>${formatINR(Math.abs(budgetLeft))}</strong></span><span class="text-[11px] font-bold uppercase">Over Budget</span>`;
+      }
+
+      const needsPct = totalIncome > 0 ? Math.min(100, Math.round((essentialAmt / totalIncome) * 100)) : 0;
+      const wantsPct = totalIncome > 0 ? Math.min(100, Math.round((discretionaryAmt / totalIncome) * 100)) : 0;
+      const savePct = totalIncome > 0 ? Math.min(100, Math.max(0, Math.round((balanceRemaining / totalIncome) * 100))) : 0;
+
+      document.getElementById('allocNeedsLabel').textContent = `${formatINR(essentialAmt)} (${needsPct}%)`;
+      document.getElementById('allocNeedsBar').style.width = `${needsPct}%`;
+      document.getElementById('allocWantsLabel').textContent = `${formatINR(discretionaryAmt)} (${wantsPct}%)`;
+      document.getElementById('allocWantsBar').style.width = `${wantsPct}%`;
+      document.getElementById('allocSavingsLabel').textContent = `${formatINR(Math.max(0, balanceRemaining))} (${savePct}%)`;
+      document.getElementById('allocSavingsBar').style.width = `${savePct}%`;
+
+      const catTotals = {};
+      expensesList.forEach(e => {
+        if (!catTotals[e.category]) catTotals[e.category] = { amount: 0, priority: e.priority };
+        catTotals[e.category].amount += e.amount;
+      });
+      const sortedCats = Object.entries(catTotals).sort((a, b) => b[1].amount - a[1].amount);
+      const breakdownEl = document.getElementById('categoryBreakdownList');
+
+      if (sortedCats.length === 0) {
+        breakdownEl.innerHTML = `<p class="text-xs text-slate-400 py-4 text-center">No expenses recorded yet.</p>`;
+      } else {
+        breakdownEl.innerHTML = sortedCats.map(([cat, info]) => {
+          const share = totalExpenses > 0 ? Math.round((info.amount / totalExpenses) * 100) : 0;
+          const cfg = CATEGORY_CONFIG[cat] || CATEGORY_CONFIG['Other'];
+          const tagCls = info.priority === 'Essential' ? 'bg-blue-50 text-blue-700 dark:bg-blue-500/15 dark:text-blue-300' : 'bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300';
+          return `
+            <div class="space-y-1.5">
+              <div class="flex items-center justify-between text-xs">
+                <div class="flex items-center gap-2">
+                  <span class="font-bold text-slate-800 dark:text-slate-100">${cat}</span>
+                  <span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${tagCls}">${info.priority}</span>
+                </div>
+                <span class="font-display font-extrabold text-slate-900 dark:text-white">${formatINR(info.amount)} <span class="text-slate-400 font-medium">(${share}%)</span></span>
+              </div>
+              <div class="w-full h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                <div class="h-full ${cfg.color} rounded-full transition-all duration-500" style="width: ${share}%"></div>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      const insightCard = document.getElementById('moneyInsightCard');
+      const insightTitle = document.getElementById('moneyInsightTitle');
+      const insightBody = document.getElementById('moneyInsightBody');
+      if (balanceRemaining >= targetSavingsAmt && budgetPct <= 100) {
+        insightCard.className = 'p-5 rounded-2xl bg-emerald-50/90 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800/70 space-y-2';
+        insightTitle.textContent = 'Your money insight';
+        insightBody.textContent = `Great progress! You have reached your monthly savings target (${formatINR(targetSavingsAmt)}) based on recorded expenses.`;
+      } else if (budgetPct > 100) {
+        insightCard.className = 'p-5 rounded-2xl bg-rose-50/90 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800/70 space-y-2';
+        insightTitle.textContent = 'Budget Limit Crossed';
+        insightBody.textContent = `Spending is ${formatINR(totalExpenses - appState.monthlyBudget)} over your monthly budget.`;
+      } else {
+        insightCard.className = 'p-5 rounded-2xl bg-amber-50/90 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800/70 space-y-2';
+        insightTitle.textContent = 'Savings Target Gap';
+        insightBody.textContent = `You need ${formatINR(Math.max(0, targetSavingsAmt - balanceRemaining))} more in savings this month to hit your ${appState.targetSavingsPct}% target.`;
+      }
+
+      document.getElementById('coachTargetBadge').textContent = `${appState.targetSavingsPct}% (${formatINR(targetSavingsAmt)})`;
+      const cutPct = Number(document.getElementById('simCutRange').value) || 0;
+      document.getElementById('simCutPctLabel').textContent = `Cut ${cutPct}%`;
+
+      const extraSaved = Math.round((discretionaryAmt * cutPct) / 100);
+      const simTotalMonthly = Math.max(0, balanceRemaining + extraSaved);
+      const threeMonthEmergency = Math.max(15000, essentialAmt * 3);
+      const mosToEmergency = simTotalMonthly > 0 ? `${(threeMonthEmergency / simTotalMonthly).toFixed(1)} mos` : '∞';
+
+      document.getElementById('simExtraMonthly').textContent = `+${formatINR(extraSaved)}`;
+      document.getElementById('simTotalMonthly').textContent = formatINR(simTotalMonthly);
+      document.getElementById('simAnnualWealth').textContent = formatINR(simTotalMonthly * 12);
+      document.getElementById('simEmergencyTime').textContent = mosToEmergency;
+
+      document.getElementById('smartSuggestionsBox').innerHTML = `
+        <div class="p-3 rounded-xl bg-emerald-50/70 dark:bg-emerald-500/10 border border-emerald-200/60 text-xs text-slate-700 dark:text-slate-300">
+          <strong>Discretionary Trim:</strong> Cutting ${cutPct}% of your ${formatINR(discretionaryAmt)} discretionary spend unlocks <strong>${formatINR(extraSaved)}/mo</strong> (${formatINR(extraSaved * 12)}/yr).
+        </div>
+        <div class="p-3 rounded-xl bg-sky-50/70 dark:bg-sky-500/10 border border-sky-200/60 text-xs text-slate-700 dark:text-slate-300">
+          <strong>Emergency Buffer:</strong> Your 3-month essential cushion is <strong>${formatINR(threeMonthEmergency)}</strong>. At ${formatINR(simTotalMonthly)}/mo savings, you reach it in <strong>${mosToEmergency}</strong>.
+        </div>
+      `;
+
+      renderTransactionsLedger();
+      renderFinancialGoals();
+      lucide.createIcons();
+    }
+
+    function askCoachPreset(topic) {
+      const extraIncome = appState.transactions.filter(t => t.flow === 'income').reduce((s, t) => s + t.amount, 0);
+      const totalIncome = appState.baseSalary + extraIncome;
+      const expensesList = appState.transactions.filter(t => t.flow === 'expense');
+      const totalExpenses = expensesList.reduce((s, t) => s + t.amount, 0);
+      const essentialAmt = expensesList.filter(e => e.priority === 'Essential').reduce((s, e) => s + e.amount, 0);
+      const discretionaryAmt = expensesList.filter(e => e.priority === 'Discretionary').reduce((s, e) => s + e.amount, 0);
+      const surplus = Math.max(0, totalIncome - totalExpenses);
+      const box = document.getElementById('coachAnswerBox');
+
+      if (topic === 'emergency') {
+        const goal = Math.max(15000, essentialAmt * 3);
+        const mos = surplus > 0 ? (goal / surplus).toFixed(1) : 'N/A';
+        box.innerHTML = `Your 3-month essential emergency fund target is <strong>${formatINR(goal)}</strong>. With your surplus of <strong>${formatINR(surplus)}/mo</strong>, you reach it in <strong>${mos} months</strong>.`;
+      } else if (topic === 'cut') {
+        box.innerHTML = `You spent <strong>${formatINR(discretionaryAmt)}</strong> on discretionary items. Trimming 25% saves <strong>${formatINR(discretionaryAmt * 0.25)}/month</strong> without affecting essentials.`;
+      } else {
+        const targetAmt = Math.round((totalIncome * appState.targetSavingsPct) / 100);
+        box.innerHTML = `Auto-transfer <strong>${formatINR(targetAmt)}</strong> (${appState.targetSavingsPct}% of income) on salary day into a liquid fund, leaving <strong>${formatINR(Math.max(0, totalIncome - targetAmt))}</strong> for monthly living.`;
+      }
+    }
+
+    // =========================================================================
+    // 6. LEDGER, GOALS & MODALS
+    // =========================================================================
+    function applyQuickPreset(title, amount, category, flow) {
+      setFlowKind(flow);
+      document.getElementById('txTitle').value = title;
+      document.getElementById('txAmount').value = amount;
+      document.getElementById('txCategory').value = category;
+      syncPriorityForCategory();
+    }
+
+    function validateTxFormLive() {
+      if (document.getElementById('txTitle').value.trim()) document.getElementById('txTitleError').classList.add('hidden');
+      if (parseFloat(document.getElementById('txAmount').value) > 0) document.getElementById('txAmountError').classList.add('hidden');
+    }
+
+    function setFlowKind(flow) {
+      document.getElementById('txFlowKind').value = flow;
+      const expBtn = document.getElementById('flowBtnExpense');
+      const incBtn = document.getElementById('flowBtnIncome');
+      const prioRow = document.getElementById('priorityTagRow');
+      const submitBtn = document.getElementById('txSubmitBtn');
+
+      if (flow === 'expense') {
+        expBtn.className = 'px-3 py-1 rounded-lg bg-rose-600 text-white shadow-sm transition';
+        incBtn.className = 'px-3 py-1 rounded-lg text-slate-600 dark:text-slate-400 transition';
+        prioRow.classList.remove('hidden');
+        document.getElementById('txCategory').value = 'Eat Outside';
+        setPriorityTag('Discretionary');
+        submitBtn.innerHTML = `<i data-lucide="plus-circle" class="w-4 h-4"></i><span>Add Expense Entry</span>`;
+      } else {
+        incBtn.className = 'px-3 py-1 rounded-lg bg-emerald-600 text-white shadow-sm transition';
+        expBtn.className = 'px-3 py-1 rounded-lg text-slate-600 dark:text-slate-400 transition';
+        prioRow.classList.add('hidden');
+        document.getElementById('txCategory').value = 'Salary & Bonus';
+        document.getElementById('txPriority').value = 'Income';
+        submitBtn.innerHTML = `<i data-lucide="plus-circle" class="w-4 h-4"></i><span>Add Income Entry</span>`;
+      }
+      lucide.createIcons();
+    }
+
+    function setPriorityTag(tag) {
+      document.getElementById('txPriority').value = tag;
+      const essBtn = document.getElementById('prioEssentialBtn');
+      const disBtn = document.getElementById('prioDiscretionaryBtn');
+      if (tag === 'Essential') {
+        essBtn.className = 'py-1.5 text-xs font-bold rounded-lg bg-blue-600 text-white shadow-sm transition';
+        disBtn.className = 'py-1.5 text-xs font-bold rounded-lg text-slate-600 dark:text-slate-400 transition';
+      } else {
+        disBtn.className = 'py-1.5 text-xs font-bold rounded-lg bg-amber-500 text-white shadow-sm transition';
+        essBtn.className = 'py-1.5 text-xs font-bold rounded-lg text-slate-600 dark:text-slate-400 transition';
+      }
+    }
+
+    function syncPriorityForCategory() {
+      const cat = document.getElementById('txCategory').value;
+      const cfg = CATEGORY_CONFIG[cat];
+      if (!cfg) return;
+      if (cfg.flow === 'income') {
+        setFlowKind('income');
+        document.getElementById('txCategory').value = cat;
+      } else {
+        if (document.getElementById('txFlowKind').value === 'income') setFlowKind('expense');
+        document.getElementById('txCategory').value = cat;
+        setPriorityTag(cfg.priority);
+      }
+    }
+
+    function handleAddTransaction(e) {
+      e.preventDefault();
+      const flow = document.getElementById('txFlowKind').value;
+      const title = document.getElementById('txTitle').value.trim();
+      const amount = parseFloat(document.getElementById('txAmount').value);
+      const category = document.getElementById('txCategory').value;
+      const priority = flow === 'income' ? 'Income' : document.getElementById('txPriority').value;
+
+      if (!title) { document.getElementById('txTitleError').classList.remove('hidden'); return; }
+      if (isNaN(amount) || amount <= 0) { document.getElementById('txAmountError').classList.remove('hidden'); return; }
+
+      const snapshot = JSON.parse(JSON.stringify(appState));
+      appState.transactions.unshift({ id: Date.now(), flow, title, amount: Math.round(amount), category, priority, date: `${new Date().getDate()}th of month` });
+      document.getElementById('txTitle').value = '';
+      document.getElementById('txAmount').value = '';
+      recalculateDashboard();
+      showToast(`Added "${title}" (${formatINR(amount)})`, snapshot);
+    }
+
+    function deleteTransaction(id) {
+      const target = appState.transactions.find(t => t.id === id);
+      if (!target) return;
+      const snapshot = JSON.parse(JSON.stringify(appState));
+      appState.transactions = appState.transactions.filter(t => t.id !== id);
+      recalculateDashboard();
+      showToast(`Deleted "${target.title}"`, snapshot);
+    }
+
+    function setLedgerFilter(filter) {
+      ledgerFilter = filter;
+      document.querySelectorAll('.filter-pill').forEach(btn => {
+        const active = btn.dataset.filter === filter;
+        btn.className = active
+          ? 'filter-pill px-3 py-1 rounded-xl text-xs font-bold bg-slate-900 dark:bg-white text-white dark:text-slate-900'
+          : 'filter-pill px-3 py-1 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300';
+      });
+      renderTransactionsLedger();
+    }
+
+    function renderTransactionsLedger() {
+      const query = (document.getElementById('ledgerSearch')?.value || '').toLowerCase().trim();
+      const filtered = appState.transactions.filter(t => {
+        const matchesQuery = !query || t.title.toLowerCase().includes(query) || t.category.toLowerCase().includes(query);
+        if (!matchesQuery) return false;
+        if (ledgerFilter === 'ALL') return true;
+        if (ledgerFilter === 'income' || ledgerFilter === 'expense') return t.flow === ledgerFilter;
+        return t.priority === ledgerFilter;
+      });
+
+      document.getElementById('ledgerSummaryLine').textContent = `Showing ${filtered.length} of ${appState.transactions.length} entries`;
+      const container = document.getElementById('ledgerRowsContainer');
+      if (filtered.length === 0) {
+        container.innerHTML = `<div class="py-12 text-center text-xs text-slate-400">No matching transactions found.</div>`;
+        return;
+      }
+
+      container.innerHTML = filtered.map(t => {
+        const isInc = t.flow === 'income';
+        const badgeCls = isInc ? 'bg-emerald-50 text-emerald-700' : t.priority === 'Essential' ? 'bg-blue-50 text-blue-700' : 'bg-amber-50 text-amber-700';
+        return `
+          <div class="py-3 flex items-center justify-between gap-3">
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="text-xs sm:text-sm font-bold text-slate-900 dark:text-white truncate">${t.title}</span>
+                <span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${badgeCls}">${isInc ? 'Income' : t.priority}</span>
+              </div>
+              <p class="text-[11px] text-slate-500 mt-0.5">${t.category} • ${t.date || 'This month'}</p>
+            </div>
+            <div class="flex items-center gap-2.5 shrink-0">
+              <span class="text-xs sm:text-sm font-display font-extrabold ${isInc ? 'text-emerald-600' : 'text-slate-900 dark:text-white'}">${isInc ? '+' : '-'}${formatINR(t.amount)}</span>
+              <button onclick="deleteTransaction(${t.id})" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+            </div>
+          </div>
+        `;
+      }).join('');
+      lucide.createIcons();
+    }
+
+    function exportLedgerCSV() {
+      const rows = [['Type', 'Title', 'Category', 'Priority', 'Amount (INR)', 'Date']];
+      appState.transactions.forEach(t => rows.push([t.flow.toUpperCase(), `"${t.title}"`, t.category, t.priority, t.amount, `"${t.date || ''}"`]));
+      const blob = new Blob([rows.map(r => r.join(',')).join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a'); a.href = url; a.download = 'PaisaPath-Financial-Ledger.csv'; a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function downloadStandaloneHTML() {
+      const fullHtml = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+      const blob = new Blob([fullHtml], { type: 'text/html;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a'); a.href = url; a.download = 'index.html'; a.click();
+      URL.revokeObjectURL(url);
+      showToast('Downloaded index.html — ready to upload to GitHub & deploy on Vercel!');
+    }
+
+    function handleAddGoal(e) {
+      e.preventDefault();
+      const name = document.getElementById('goalNameInput').value.trim();
+      const target = Number(document.getElementById('goalTargetInput').value);
+      if (!name || target <= 0) return;
+      appState.goals.push({ id: Date.now(), name, target, saved: 0 });
+      document.getElementById('goalNameInput').value = '';
+      document.getElementById('goalTargetInput').value = '';
+      persistState();
+      renderFinancialGoals();
+    }
+
+    function contributeToGoal(id, step) {
+      const g = appState.goals.find(x => x.id === id);
+      if (!g) return;
+      g.saved = Math.min(g.target, g.saved + step);
+      persistState();
+      renderFinancialGoals();
+    }
+
+    function deleteGoal(id) {
+      appState.goals = appState.goals.filter(x => x.id !== id);
+      persistState();
+      renderFinancialGoals();
+    }
+
+    function renderFinancialGoals() {
+      const container = document.getElementById('goalsListContainer');
+      if (!container) return;
+      container.innerHTML = appState.goals.map(g => {
+        const pct = g.target > 0 ? Math.min(100, Math.round((g.saved / g.target) * 100)) : 0;
+        return `
+          <div class="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-bold text-slate-900 dark:text-white">${g.name}</span>
+              <div class="flex items-center gap-1.5">
+                <span class="text-[11px] font-display font-extrabold text-emerald-600">${pct}%</span>
+                <button onclick="deleteGoal(${g.id})" class="text-slate-400 hover:text-rose-500"><i data-lucide="x" class="w-3.5 h-3.5"></i></button>
+              </div>
+            </div>
+            <div class="w-full h-2 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden"><div class="h-full bg-emerald-500 rounded-full" style="width: ${pct}%"></div></div>
+            <div class="flex items-center justify-between text-[11px] text-slate-500">
+              <span>${formatINR(g.saved)} / ${formatINR(g.target)}</span>
+              <button onclick="contributeToGoal(${g.id}, 2500)" class="px-2 py-0.5 rounded-lg bg-emerald-600 text-white font-bold text-[10px]">+ ₹2,500</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+      lucide.createIcons();
+    }
+
+    function openHelpModal() { document.getElementById('helpModal').classList.remove('hidden'); lucide.createIcons(); }
+    function closeHelpModal() { document.getElementById('helpModal').classList.add('hidden'); }
+    function openResetModal() { pendingModalAction = 'reset'; document.getElementById('resetModal').classList.remove('hidden'); }
+    function openClearAllModal() { pendingModalAction = 'clearAll'; document.getElementById('confirmModalTitle').textContent = 'Clear All Transactions?'; document.getElementById('resetModal').classList.remove('hidden'); }
+    function closeResetModal() { document.getElementById('resetModal').classList.add('hidden'); }
+    function confirmResetData() {
+      const snapshot = JSON.parse(JSON.stringify(appState));
+      if (pendingModalAction === 'clearAll') { appState.transactions = []; }
+      else { appState = JSON.parse(JSON.stringify(DEFAULT_DATA)); }
+      document.getElementById('baseSalaryInput').value = appState.baseSalary;
+      document.getElementById('monthlyBudgetInput').value = appState.monthlyBudget;
+      document.getElementById('targetSavingsRange').value = appState.targetSavingsPct;
+      recalculateDashboard();
+      closeResetModal();
+      showToast('Updated data', snapshot);
+    }
+
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape') { closeResetModal(); closeHelpModal(); return; }
+      const tag = (e.target.tagName || '').toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+      if (e.key === 'n' || e.key === 'N') { switchTab('transactions'); setTimeout(() => document.getElementById('txTitle')?.focus(), 80); }
+      else if (e.key === 'u' || e.key === 'U') switchTab('upload');
+      else if (e.key === '/') { e.preventDefault(); switchTab('transactions'); setTimeout(() => document.getElementById('ledgerSearch')?.focus(), 80); }
+      else if (e.key === '?') openHelpModal();
+    });
+
+    window.addEventListener('DOMContentLoaded', () => {
+      document.getElementById('baseSalaryInput').value = appState.baseSalary;
+      document.getElementById('monthlyBudgetInput').value = appState.monthlyBudget;
+      document.getElementById('targetSavingsRange').value = appState.targetSavingsPct;
+      recalculateDashboard(false);
+
+      try {
+        const savedSession = JSON.parse(localStorage.getItem(LOCAL_SESSION_KEY) || 'null');
+        if (savedSession && savedSession.identifier) {
+          completeAuthenticatedSession(savedSession.identifier, savedSession.mode === 'cloud');
+        } else if (savedSession && savedSession.mode === 'guest') {
+          closeAuthGateway();
+        }
+      } catch {}
+
+      initSupabaseClient();
+    });
+  </script>
+</body>
+</html>
